@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // See LICENSE in the repository root for license terms.
+#include "lj1005/ui_text.hpp"
 #include "package_trust.hpp"
 #include <bcrypt.h>
 #include <array>
@@ -11,9 +12,9 @@ namespace Lj1005::PackageTrust {
         namespace Fs = std::filesystem;
         constexpr std::size_t SHA256_BYTES = 32;
 
-        void Require(BOOL success, const char* action) {
+        void Require(BOOL success, UiText::Id action) {
             if (!success)
-                throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), action);
+                throw UiText::NativeError(action, GetLastError());
         }
 
         struct CloseHandleGuard {
@@ -33,7 +34,7 @@ namespace Lj1005::PackageTrust {
                 Require(CryptQueryObject(CERT_QUERY_OBJECT_BLOB, &blob, CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED,
                                          CERT_QUERY_FORMAT_FLAG_BINARY, 0, nullptr, nullptr, nullptr, nullptr, &handle,
                                          nullptr),
-                        "Could not open the driver catalog");
+                        UiText::CatalogOpen);
             }
 
             ~CatalogMessage() {
@@ -43,20 +44,19 @@ namespace Lj1005::PackageTrust {
             DWORD SignerCount() const {
                 DWORD count = 0;
                 DWORD size = sizeof(count);
-                Require(CryptMsgGetParam(handle, CMSG_SIGNER_COUNT_PARAM, 0, &count, &size),
-                        "Could not inspect the driver catalog");
+                Require(CryptMsgGetParam(handle, CMSG_SIGNER_COUNT_PARAM, 0, &count, &size), UiText::CatalogInspect);
                 if (!count)
-                    throw std::runtime_error("The driver catalog has no signer.");
+                    throw UiText::Error(UiText::CatalogNoSigner);
                 return count;
             }
 
             bool Matches(DWORD index, PCCERT_CONTEXT certificate) const {
                 DWORD size = 0;
                 Require(CryptMsgGetParam(handle, CMSG_SIGNER_CERT_INFO_PARAM, index, nullptr, &size),
-                        "Could not inspect the catalog signer");
+                        UiText::CatalogSignerInspect);
                 Bytes signer(size);
                 Require(CryptMsgGetParam(handle, CMSG_SIGNER_CERT_INFO_PARAM, index, signer.data(), &size),
-                        "Could not read the catalog signer");
+                        UiText::CatalogSignerRead);
                 return CertCompareCertificate(X509_ASN_ENCODING, reinterpret_cast<CERT_INFO*>(signer.data()),
                                               certificate->pCertInfo);
             }
@@ -66,14 +66,14 @@ namespace Lj1005::PackageTrust {
     std::string Hash(std::span<const BYTE> bytes) {
         BCRYPT_ALG_HANDLE algorithm = nullptr;
         if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0)
-            throw std::runtime_error("Could not open Windows SHA-256.");
+            throw UiText::Error(UiText::HashOpen);
         std::array<BYTE, SHA256_BYTES> digest{};
         const auto result =
             BCryptHash(algorithm, nullptr, 0, const_cast<BYTE*>(bytes.data()), static_cast<ULONG>(bytes.size()),
                        digest.data(), static_cast<ULONG>(digest.size()));
         BCryptCloseAlgorithmProvider(algorithm, 0);
         if (result < 0)
-            throw std::runtime_error("Could not verify the SHA-256 digest.");
+            throw UiText::Error(UiText::HashVerify);
         constexpr char HEX[] = "0123456789abcdef";
         std::string hash;
         for (const BYTE byte : digest) {
@@ -85,43 +85,43 @@ namespace Lj1005::PackageTrust {
 
     Bytes ReadOrdinaryFile(HANDLE file, std::size_t maximum) {
         BY_HANDLE_FILE_INFORMATION info{};
-        Require(GetFileInformationByHandle(file, &info), "Could not inspect the required file");
+        Require(GetFileInformationByHandle(file, &info), UiText::RequiredFileInspect);
         if (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) || info.nFileSizeHigh ||
             info.nFileSizeLow > maximum)
-            throw std::runtime_error("The file has an unexpected type or size.");
+            throw UiText::Error(UiText::RequiredFileType);
         Bytes bytes(info.nFileSizeLow);
         DWORD read = 0;
         Require(ReadFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr),
-                "Could not read the required file");
+                UiText::RequiredFileRead);
         if (read != bytes.size())
-            throw std::runtime_error("The file could not be read completely.");
+            throw UiText::Error(UiText::RequiredFilePartial);
         return bytes;
     }
 
     Bytes ReadOrdinaryFile(const Fs::path& path, std::size_t maximum) {
         const CloseHandleGuard file{CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                                 FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
-        Require(file.handle != INVALID_HANDLE_VALUE, "Could not open the required file");
+        Require(file.handle != INVALID_HANDLE_VALUE, UiText::RequiredFileOpen);
         return ReadOrdinaryFile(file.handle, maximum);
     }
 
     Certificate ReadTesterCertificate(const Fs::path& directory) {
         const auto bytes = ReadOrdinaryFile(directory / L"TEST-CERTIFICATE.cer");
         if (Hash(bytes) != CERTIFICATE_SHA256)
-            throw std::runtime_error("The tester certificate differs from the Benteveo signing identity.");
+            throw UiText::Error(UiText::CertificateMismatch);
         Certificate certificate(
             CertCreateCertificateContext(X509_ASN_ENCODING, bytes.data(), static_cast<DWORD>(bytes.size())),
             CertFreeCertificateContext);
-        Require(certificate != nullptr, "Could not decode the tester certificate");
+        Require(certificate != nullptr, UiText::CertificateDecode);
         return certificate;
     }
 
     void VerifyCatalog(std::span<const BYTE> catalog, PCCERT_CONTEXT certificate) {
         const CatalogMessage message(catalog);
         if (message.SignerCount() != 1 || !message.Matches(0, certificate))
-            throw std::runtime_error("The catalog signer differs from the Benteveo signing identity.");
+            throw UiText::Error(UiText::CatalogSignerMismatch);
         Require(CryptMsgControl(message.handle, 0, CMSG_CTRL_VERIFY_SIGNATURE, certificate->pCertInfo),
-                "The driver catalog signature could not be verified");
+                UiText::CatalogSignature);
     }
 
     bool CatalogUsesCertificate(std::span<const BYTE> catalog, PCCERT_CONTEXT certificate) {

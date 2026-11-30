@@ -2,6 +2,8 @@
 // See LICENSE in the repository root for license terms.
 #pragma once
 
+#include "lj1005/ui_text.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -31,7 +33,7 @@ namespace Lj1005::Uninstall {
         bool operator==(const State&) const = default;
     };
 
-    using Progress = std::function<void(const wchar_t*)>;
+    using Progress = std::function<void(UiText::Id)>;
 
     State Inspect(const std::filesystem::path& package);
     State Remove(const std::filesystem::path& package, const State& confirmed, const Progress& progress);

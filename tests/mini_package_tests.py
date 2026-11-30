@@ -26,7 +26,7 @@ def test_packages(directory, candidate):
             target = Path(temporary)
             for path in directory.glob("*.zip"):
                 shutil.copyfile(path, target / path.name)
-            archive = next(target.glob("*-mini-self-signed-test.zip"))
+            archive = next(target.glob("*-self-signed*.zip"))
             with zipfile.ZipFile(archive) as z:
                 files = {i.filename: z.read(i) for i in z.infolist() if not i.is_dir()}
             prefix = "HPLJ1005-mini/"

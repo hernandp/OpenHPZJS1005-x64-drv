@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // See LICENSE in the repository root for license terms.
+#include "lj1005/ui_text.hpp"
 #include "prereq_wizard.h"
 #include "prerequisites.hpp"
 #include "wizard_style.hpp"
@@ -26,12 +27,11 @@ namespace Lj1005::Prerequisites {
         constexpr DWORD UTILITY_PATH_CAPACITY = 32768;
         constexpr DWORD CERTIFICATE_FAILED = ERROR_INSTALL_FAILURE;
         constexpr wchar_t ELEVATED_ACTION[] = L"--install-tester-certificate";
-        constexpr wchar_t TITLE[] = L"Project Benteveo Prerequisites Installation Tool";
         constexpr COLORREF READY_COLOR = RGB(0, 109, 50);
         constexpr COLORREF INCOMPLETE_COLOR = RGB(181, 23, 35);
         constexpr std::array RESULT_IDS{IDC_CERT_RESULT, IDC_FW_RESULT, IDC_USB_RESULT};
         constexpr std::array MARK_IDS{IDC_CERT_MARK, IDC_FW_MARK, IDC_USB_MARK};
-        constexpr std::array LABELS{L"Certificates", L"HP firmware", L"USB connection"};
+        constexpr std::array LABELS{UiText::Certificates, UiText::HpFirmware, UiText::UsbConnection};
 
         enum class Work {
             inspect,
@@ -41,21 +41,11 @@ namespace Lj1005::Prerequisites {
             openPrinter
         };
 
-        std::wstring Message(const char* message) {
-            const auto length = MultiByteToWideChar(CP_UTF8, 0, message, -1, nullptr, 0);
-            if (!length)
-                return L"The operation failed.";
-            std::wstring result(static_cast<std::size_t>(length), L'\0');
-            MultiByteToWideChar(CP_UTF8, 0, message, -1, result.data(), length);
-            result.pop_back();
-            return result;
-        }
-
         Fs::path ProgramPath() {
             std::wstring path(UTILITY_PATH_CAPACITY, L'\0');
             const auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
             if (!length || length >= path.size())
-                throw std::runtime_error("Could not find the extracted driver folder.");
+                throw UiText::Error(UiText::MissingDriverFolder);
             path.resize(length);
             return path;
         }
@@ -65,10 +55,19 @@ namespace Lj1005::Prerequisites {
             OPENFILENAMEW file{};
             file.lStructSize = sizeof(file);
             file.hwndOwner = owner;
-            file.lpstrFilter = L"Original HP firmware (sihp1005.img)\0sihp1005.img\0Firmware images (*.img)\0*.img\0";
+            const auto original = UiText::Text(UiText::OriginalFirmwareFilter);
+            const auto images = UiText::Text(UiText::FirmwareImagesFilter);
+            std::wstring filter;
+            for (auto item : {std::wstring_view(original), std::wstring_view(FIRMWARE_NAME), std::wstring_view(images),
+                              std::wstring_view(L"*.img")}) {
+                filter += item;
+                filter += L'\0';
+            }
+            file.lpstrFilter = filter.c_str();
             file.lpstrFile = name;
             file.nMaxFile = ARRAYSIZE(name);
-            file.lpstrTitle = L"Choose the original HP firmware image";
+            const auto title = UiText::Text(UiText::PickFirmwareTitle);
+            file.lpstrTitle = title.c_str();
             file.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
             return GetOpenFileNameW(&file) ? Fs::path(name) : Fs::path{};
         }
@@ -102,7 +101,7 @@ namespace Lj1005::Prerequisites {
             wchar_t system[MAX_PATH]{};
             const auto length = GetSystemDirectoryW(system, ARRAYSIZE(system));
             if (!length || length >= ARRAYSIZE(system))
-                throw std::runtime_error("Could not locate the Windows Add Printer Wizard.");
+                throw UiText::Error(UiText::AddPrinterLocate);
             const auto program = Fs::path(system) / L"rundll32.exe";
             const auto dll = Fs::path(system) / L"printui.dll";
             auto command = L"\"" + program.wstring() + L"\" \"" + dll.wstring() + L"\",PrintUIEntry /im";
@@ -110,8 +109,7 @@ namespace Lj1005::Prerequisites {
             PROCESS_INFORMATION child{};
             if (!CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, system, &startup,
                                 &child))
-                throw std::runtime_error(
-                    "Could not open Add Printer. Use Printers & scanners to add the printer manually.");
+                throw UiText::Error(UiText::AddPrinterOpen);
             CloseHandle(child.hThread);
             const std::unique_ptr<void, decltype(&CloseHandle)> process(child.hProcess, CloseHandle);
             if (GetForegroundWindow() == owner)
@@ -129,8 +127,7 @@ namespace Lj1005::Prerequisites {
             }
             if (stop.stop_requested())
                 return {};
-            throw std::runtime_error(
-                "Could not find the Add Printer window. Check the taskbar or open Printers & scanners.");
+            throw UiText::Error(UiText::AddPrinterWindow);
         }
 
         struct Wizard {
@@ -156,17 +153,18 @@ namespace Lj1005::Prerequisites {
                     const auto& check = checks[index];
                     const bool known = !check.detail.empty();
                     SetDlgItemTextW(page, MARK_IDS[index], known ? (check.ready ? L"\u2713" : L"\u2717") : L"");
-                    const auto text = std::wstring(LABELS[index]) + L": " +
-                                      (known ? (check.ready ? L"Ready. " : L"Needs attention. ") : L"Checking...") +
-                                      check.detail;
+                    const auto rowDetail =
+                        known ? UiText::Format(check.ready ? UiText::RowReady : UiText::RowIncomplete, {check.detail})
+                              : UiText::Text(UiText::Checking);
+                    const auto text = UiText::Format(UiText::CheckRow, {UiText::Text(LABELS[index]), rowDetail});
                     SetDlgItemTextW(page, RESULT_IDS[index], text.c_str());
                     InvalidateRect(GetDlgItem(page, MARK_IDS[index]), nullptr, TRUE);
                 }
 
                 const bool ready = !busy && status.Ready();
-                SetDlgItemTextW(page, IDC_HEADING,
-                                ready ? L"Ready for Have Disk"
-                                      : (prepare ? L"Prepare for Have Disk" : L"Check prerequisites"));
+                UiText::Set(page, IDC_HEADING,
+                            ready ? UiText::ReadyHaveDisk
+                                  : (prepare ? UiText::PrepareHaveDisk : UiText::CheckPrerequisites));
                 const auto inf = (directory / INF_NAME).wstring();
                 SetDlgItemTextW(page, IDC_INF_PATH, inf.c_str());
                 ShowWindow(GetDlgItem(page, IDC_INF_PATH), ready ? SW_SHOW : SW_HIDE);
@@ -178,25 +176,24 @@ namespace Lj1005::Prerequisites {
 
                 std::wstring message = detail;
                 if (ready && detail.empty())
-                    message = L"Choose Add a local printer or network printer with manual settings. Then select " +
-                              status.port + L" as the existing port and browse to the INF below.";
+                    message = UiText::Format(UiText::HaveDiskInstructions, {status.port});
                 else if (message.empty() && !prepare)
-                    message = L"Click Next to prepare the missing prerequisites.";
+                    message = UiText::Text(UiText::PrepareNext);
                 SetDlgItemTextW(page, IDC_MESSAGE, message.c_str());
 
-                auto action = L"Check again";
+                auto action = UiText::Text(UiText::CheckAgain);
                 if (prepare) {
                     if (!status.certificate.ready && !status.missingStores.empty())
-                        action = L"Install certificates";
+                        action = UiText::Text(UiText::InstallCertificates);
                     else if (status.certificate.ready && !status.firmware.ready)
-                        action = L"Download firmware";
+                        action = UiText::Text(UiText::DownloadFirmware);
                     else
-                        action = L"Retry";
+                        action = UiText::Text(UiText::Retry);
                 }
-                SetDlgItemTextW(page, IDC_ACTION, action);
+                SetDlgItemTextW(page, IDC_ACTION, action.c_str());
                 const auto sheet = GetParent(page);
                 if (ready) {
-                    PropSheet_SetFinishText(sheet, L"Exit");
+                    PropSheet_SetFinishText(sheet, UiText::Text(UiText::Exit).c_str());
                     PropSheet_SetWizButtons(sheet, PSWIZB_FINISH | PSWIZB_BACK);
                 }
                 else {
@@ -208,10 +205,10 @@ namespace Lj1005::Prerequisites {
                 work = action;
                 error.clear();
                 printer = {};
-                detail = action == Work::download       ? L"Downloading the original HP firmware..."
-                         : action == Work::certificates ? L"Waiting for Windows to add tester trust..."
-                         : action == Work::browse       ? L"Verifying the selected firmware..."
-                                                        : L"Checking prerequisites...";
+                detail = action == Work::download       ? UiText::Text(UiText::DownloadingFirmware)
+                         : action == Work::certificates ? UiText::Text(UiText::WaitingForTrust)
+                         : action == Work::browse       ? UiText::Text(UiText::VerifyingFirmware)
+                                                        : UiText::Text(UiText::CheckingPrerequisites);
                 const auto sheet = GetParent(page);
                 worker =
                     std::jthread([this, page, sheet, action, image = std::move(file), process](std::stop_token stop) {
@@ -231,13 +228,12 @@ namespace Lj1005::Prerequisites {
                                     GetExitCodeProcess(process, &outcome);
                                 CloseHandle(process);
                                 if (outcome != ERROR_SUCCESS)
-                                    throw std::runtime_error("Windows could not add tester trust (error " +
-                                                             std::to_string(outcome) +
-                                                             "). Check the certificate policy and retry.");
+                                    throw UiText::Error(
+                                        UiText::Format(UiText::TrustInstallFailed, {std::to_wstring(outcome)}));
                             }
                         }
                         catch (const std::exception& failure) {
-                            error = Message(failure.what());
+                            error = UiText::Describe(failure);
                         }
                         if (!stop.stop_requested()) {
                             result = Inspect(directory);
@@ -246,7 +242,7 @@ namespace Lj1005::Prerequisites {
                                     printer = OpenPrinter(sheet, stop);
                                 }
                                 catch (const std::exception& failure) {
-                                    error = Message(failure.what());
+                                    error = UiText::Describe(failure);
                                 }
                             }
                         }
@@ -256,13 +252,13 @@ namespace Lj1005::Prerequisites {
             }
 
             void InstallCertificates(HWND page) {
-                std::wstring prompt = L"Add the Benteveo tester certificate to these local computer stores?\n\n";
+                auto prompt = UiText::Text(UiText::TrustInstallConsent) + L"\n\n";
                 for (const auto& store : status.missingStores)
-                    prompt += store == L"Root" ? L"Trusted Root Certification Authorities\n" : L"Trusted Publishers\n";
-                prompt += L"\nOpenZJS Technical Tester Signing\nThumbprint: ";
-                prompt += CERTIFICATE_THUMBPRINT;
-                if (MessageBoxW(GetParent(page), prompt.c_str(), TITLE, MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) !=
-                    IDYES)
+                    prompt += UiText::Text(store == L"Root" ? UiText::RootStore : UiText::PublisherStore) + L'\n';
+                prompt += L"\nOpenZJS Technical Tester Signing\n";
+                prompt += UiText::Format(UiText::Thumbprint, {CERTIFICATE_THUMBPRINT});
+                if (MessageBoxW(GetParent(page), prompt.c_str(), UiText::Text(UiText::PrereqTitle).c_str(),
+                                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
                     return;
                 SHELLEXECUTEINFOW child{};
                 child.cbSize = sizeof(child);
@@ -273,9 +269,8 @@ namespace Lj1005::Prerequisites {
                 child.lpParameters = ELEVATED_ACTION;
                 child.nShow = SW_HIDE;
                 if (!ShellExecuteExW(&child) || !child.hProcess) {
-                    detail = GetLastError() == ERROR_CANCELLED
-                                 ? L"Administrator permission was declined. Retry to continue."
-                                 : L"Could not request administrator permission. Retry.";
+                    detail = GetLastError() == ERROR_CANCELLED ? UiText::Text(UiText::ElevationDeclined)
+                                                               : UiText::Text(UiText::ElevationFailed);
                     Render(page, true);
                     return;
                 }
@@ -307,7 +302,7 @@ namespace Lj1005::Prerequisites {
                     return;
                 }
                 if (next == Work::openPrinter && detail.empty()) {
-                    detail = L"Readiness changed. Check the results above before opening Add Printer.";
+                    detail = UiText::Text(UiText::ReadinessChanged);
                 }
                 if (prepare && next == Work::certificates && detail.empty() && status.certificate.ready &&
                     !status.firmware.ready) {
@@ -315,7 +310,7 @@ namespace Lj1005::Prerequisites {
                     return;
                 }
                 if (prepare && detail.empty() && !status.Ready())
-                    detail = L"Resolve the status above and retry.";
+                    detail = UiText::Text(UiText::ResolveStatus);
                 Render(page, prepare);
             }
         };
@@ -324,6 +319,14 @@ namespace Lj1005::Prerequisites {
             if (message == WM_INITDIALOG) {
                 const auto* definition = reinterpret_cast<const PROPSHEETPAGEW*>(lParam);
                 SetWindowLongPtrW(page, GWLP_USERDATA, definition->lParam);
+                if (!GetDlgItem(page, IDC_CERT_RESULT)) {
+                    UiText::Set(page, IDC_HEADING, UiText::PrereqWelcome);
+                    UiText::Set(page, IDC_WELCOME_CONNECT, UiText::ConnectBeforeNext);
+                    UiText::Set(page, IDC_WELCOME_CHECKS, UiText::WelcomeChecks);
+                    UiText::Set(page, IDC_WELCOME_NEXT, UiText::WelcomeNext);
+                }
+                UiText::Set(page, IDC_BROWSE, UiText::BrowseFirmware);
+                UiText::Set(page, IDC_OPEN_PRINTER, UiText::OpenAddPrinter);
                 WizardStyle::StyleHeading(page, IDC_HEADING);
                 return TRUE;
             }
@@ -336,7 +339,7 @@ namespace Lj1005::Prerequisites {
             case WM_NOTIFY: {
                 const auto* notification = reinterpret_cast<const NMHDR*>(lParam);
                 if (notification->code == PSN_SETACTIVE) {
-                    SetWindowTextW(GetParent(page), TITLE);
+                    SetWindowTextW(GetParent(page), UiText::Text(UiText::PrereqTitle).c_str());
                     if (welcome) {
                         PropSheet_SetWizButtons(GetParent(page), PSWIZB_NEXT);
                     }
@@ -352,7 +355,7 @@ namespace Lj1005::Prerequisites {
                 else if (notification->code == PSN_QUERYCANCEL && wizard->worker.joinable()) {
                     wizard->closeRequested = true;
                     wizard->worker.request_stop();
-                    SetDlgItemTextW(page, IDC_MESSAGE, L"Canceling when the current operation finishes...");
+                    UiText::Set(page, IDC_MESSAGE, UiText::Canceling);
                     SetWindowLongPtrW(page, DWLP_MSGRESULT, TRUE);
                     return TRUE;
                 }
@@ -407,7 +410,7 @@ namespace Lj1005::Prerequisites {
                 return TRUE;
             case DOWNLOAD_PROGRESS:
                 if (!wizard->closeRequested) {
-                    const auto progress = L"Downloading from HP... " + std::to_wstring(wParam) + L" KiB";
+                    const auto progress = UiText::Format(UiText::DownloadProgress, {std::to_wstring(wParam)});
                     SetDlgItemTextW(page, IDC_MESSAGE, progress.c_str());
                 }
                 return TRUE;
@@ -417,7 +420,7 @@ namespace Lj1005::Prerequisites {
 
         int CALLBACK SheetProc(HWND sheet, UINT message, LPARAM) {
             if (message == PSCB_INITIALIZED)
-                SetWindowTextW(sheet, TITLE);
+                SetWindowTextW(sheet, UiText::Text(UiText::PrereqTitle).c_str());
             return 0;
         }
 
@@ -440,7 +443,8 @@ namespace Lj1005::Prerequisites {
             sheet.dwSize = sizeof(sheet);
             sheet.dwFlags = PSH_WIZARD97 | PSH_PROPSHEETPAGE | PSH_USECALLBACK;
             sheet.hInstance = instance;
-            sheet.pszCaption = TITLE;
+            const auto title = UiText::Text(UiText::PrereqTitle);
+            sheet.pszCaption = title.c_str();
             sheet.nPages = static_cast<UINT>(pages.size());
             sheet.ppsp = pages.data();
             sheet.pfnCallback = SheetProc;
@@ -468,13 +472,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
     catch (const std::system_error& error) {
         if (elevatedAction)
             return error.code().value();
-        MessageBoxW(nullptr, Message(error.what()).c_str(), TITLE, MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, Lj1005::UiText::Describe(error).c_str(),
+                    Lj1005::UiText::Text(Lj1005::UiText::PrereqTitle).c_str(), MB_OK | MB_ICONERROR);
         return 1;
     }
     catch (const std::exception& error) {
         if (elevatedAction)
             return CERTIFICATE_FAILED;
-        MessageBoxW(nullptr, Message(error.what()).c_str(), TITLE, MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, Lj1005::UiText::Describe(error).c_str(),
+                    Lj1005::UiText::Text(Lj1005::UiText::PrereqTitle).c_str(), MB_OK | MB_ICONERROR);
         return 1;
     }
 }

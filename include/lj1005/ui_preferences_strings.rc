@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// See LICENSE in the repository root for license terms.
+// Arguments: stable name and ID, English, Spanish, Simplified Chinese.
+
+BENTEVEO_STRING(AlignmentTitle, 1600, L"Alignment", L"Alineación", L"对齐")
+BENTEVEO_STRING(UnitsLabel, 1601, L"&Units:", L"&Unidades:", L"单位(&U)：")
+BENTEVEO_STRING(HorizontalShift, 1602, L"&Horizontal shift:", L"Desplazamiento &horizontal:", L"水平偏移(&H)：")
+BENTEVEO_STRING(VerticalShift, 1603, L"&Vertical shift:", L"Desplazamiento &vertical:", L"垂直偏移(&V)：")
+BENTEVEO_STRING(ShiftDirection, 1604, L"Positive values move the image right or down. Negative values move it left or up.", L"Los valores positivos mueven la imagen a la derecha o hacia abajo. Los negativos la mueven a la izquierda o hacia arriba.", L"正值使图像向右或向下移动，负值使图像向左或向上移动。")
+BENTEVEO_STRING(ShiftRangeInches, 1605, L"Enter a shift from -{1} to {1} in, using up to five decimal places.", L"Ingresa un desplazamiento de -{1} a {1} pulgadas, con hasta cinco decimales.", L"请输入 -{1} 到 {1} 英寸的偏移量，最多保留五位小数。")
+BENTEVEO_STRING(ShiftRangeMillimeters, 1606, L"Enter a shift from -{1} to {1} mm, using up to three decimal places.", L"Ingresa un desplazamiento de -{1} a {1} mm, con hasta tres decimales.", L"请输入 -{1} 到 {1} 毫米的偏移量，最多保留三位小数。")
+BENTEVEO_STRING(Millimeters, 1607, L"Millimeters (mm)", L"Milímetros (mm)", L"毫米 (mm)")
+BENTEVEO_STRING(Inches, 1608, L"Inches (in)", L"Pulgadas (in)", L"英寸 (in)")
+BENTEVEO_STRING(AboutTitle, 1609, L"About Benteveo", L"Acerca de Benteveo", L"关于 Benteveo")
+BENTEVEO_STRING(AboutDescription, 1610, L"HP LaserJet 1005 driver\nfor Windows 10 and 11 (x64)", L"Controlador de HP LaserJet 1005\npara Windows 10 y 11 (x64)", L"适用于 Windows 10 和 11 (x64) 的\nHP LaserJet 1005 驱动程序")
+BENTEVEO_STRING(AboutLicense, 1611, L"License (GPL-2.0-or-later)", L"Licencia (GPL-2.0-or-later)", L"许可证 (GPL-2.0-or-later)")
+BENTEVEO_STRING(AboutVersion, 1612, L"Version {1}", L"Versión {1}", L"版本 {1}")
