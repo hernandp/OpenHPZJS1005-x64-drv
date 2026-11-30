@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // See LICENSE in the repository root for license terms.
+#include "lj1005/ui_text.hpp"
 #include <windows.h>
 #include <objbase.h>
 #include <commctrl.h>
@@ -21,6 +22,7 @@
 
 namespace {
     namespace Alignment = Lj1005::Alignment;
+    namespace UiText = Lj1005::UiText;
     std::atomic<long> objects{0}, locks{0};
     constexpr int EDIT_LIMIT = 16;
     constexpr int LOCALE_SEPARATOR_CAPACITY = 8;
@@ -52,11 +54,11 @@ namespace {
             const auto parsed = Alignment::Parse(value, page.units, page.separator);
             if (!parsed) {
                 const auto limit = Alignment::Format(Alignment::MAX_SHIFT_UM, page.units, page.separator);
-                const auto message =
-                    L"Enter a shift from -" + limit + L" to " + limit +
-                    (page.units == Alignment::Units::inches ? L" in, using up to five decimal places."
-                                                            : L" mm, using up to three decimal places.");
-                MessageBoxW(dialog, message.c_str(), L"Alignment", MB_OK | MB_ICONWARNING);
+                const auto message = UiText::Format(
+                    page.units == Alignment::Units::inches ? UiText::ShiftRangeInches : UiText::ShiftRangeMillimeters,
+                    {limit});
+                MessageBoxW(dialog, message.c_str(), UiText::Text(UiText::AlignmentTitle).c_str(),
+                            MB_OK | MB_ICONWARNING);
                 SetFocus(GetDlgItem(dialog, field));
                 return {};
             }
@@ -71,9 +73,14 @@ namespace {
             SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(&page));
             if (!GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SDECIMAL, page.separator, ARRAYSIZE(page.separator)))
                 wcscpy_s(page.separator, L".");
-            SendDlgItemMessageW(dialog, IDC_SHIFT_UNITS, CB_ADDSTRING, 0,
-                                reinterpret_cast<LPARAM>(L"Millimeters (mm)"));
-            SendDlgItemMessageW(dialog, IDC_SHIFT_UNITS, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Inches (in)"));
+            UiText::Set(dialog, IDC_UNITS_LABEL, UiText::UnitsLabel);
+            UiText::Set(dialog, IDC_HORIZONTAL_LABEL, UiText::HorizontalShift);
+            UiText::Set(dialog, IDC_VERTICAL_LABEL, UiText::VerticalShift);
+            UiText::Set(dialog, IDC_SHIFT_DIRECTION, UiText::ShiftDirection);
+            for (const auto id : {UiText::Millimeters, UiText::Inches}) {
+                const auto name = UiText::Text(id);
+                SendDlgItemMessageW(dialog, IDC_SHIFT_UNITS, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name.c_str()));
+            }
             SendDlgItemMessageW(dialog, IDC_SHIFT_UNITS, CB_SETCURSEL, static_cast<WPARAM>(page.units), 0);
             for (const int field : {IDC_HORIZONTAL_SHIFT, IDC_VERTICAL_SHIFT})
                 SendDlgItemMessageW(dialog, field, EM_SETLIMITTEXT, EDIT_LIMIT, 0);
@@ -198,6 +205,9 @@ namespace {
                 PROPSHEETPAGEW definition{};
                 definition.dwSize = sizeof(definition);
                 definition.hInstance = static_cast<HINSTANCE>(input->hModule);
+                static const auto title = UiText::Text(UiText::AlignmentTitle);
+                definition.dwFlags |= PSP_USETITLE;
+                definition.pszTitle = title.c_str();
                 definition.pszTemplate = MAKEINTRESOURCEW(IDD_ALIGNMENT);
                 definition.pfnDlgProc = AlignmentDialog;
                 definition.lParam = reinterpret_cast<LPARAM>(page.get());

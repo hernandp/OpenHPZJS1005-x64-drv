@@ -1,5 +1,64 @@
 # Test evidence by deployment path
 
+## Benteveo 0.5.0 Windows 11 resources and installation — November 29, 2026
+
+The Windows 11 25H2 x64 VMware guest (build 26200.10066) verified the final
+`Benteveo-HPLJ1005-x64-0.5.0-self-signed.zip` at SHA-256
+`0fd775d345eb8cd0eaa160035f1d5504c0eaf70cc439c25b86ad64d2f929e372`.
+The guest script passed for the English, Spanish, and Simplified Chinese
+resources, format placeholders, and English resource fallback.
+
+The guest had only the `en-US` display language installed and reported no
+installed Benteveo driver. During this initial check, Windows returned
+`UnknownError` for both wizard signatures and the driver catalog. The script
+matched all three signers to the pinned tester thumbprint.
+
+The maintainer then reached **Ready for Have Disk** in the English prerequisite
+wizard without clipped text. That screen requires the wizard's certificate,
+firmware, and USB checks to pass. The maintainer also reported successful
+Have Disk installation. The report did not specify the port, wizard display
+scaling, or foreground behavior of the Add Printer handoff.
+
+In English Printing Preferences, the maintainer reported no clipping or layout
+problems at 100%, 150%, or 175% Windows display scaling. Alignment values
+persisted after closing and reopening the dialog. The report did not separately
+identify the result of canceling an unsaved edit.
+
+The maintainer also reported that the Spanish UI review passed. The requested
+review covered the prerequisite wizard, the uninstall review screen, and the
+Alignment and About Benteveo tabs at 150% scaling. The maintainer reported that
+the Simplified Chinese interface looked correct in the same visual review.
+The accuracy of the Chinese wording was not assessed by the maintainer.
+
+The maintainer reported success after the interactive English fallback and
+matching-package uninstall sequence. The exact fallback locale and final
+uninstall message were unspecified.
+
+The final scripted check on build 26200.10066 again matched the tester ZIP
+digest and passed all three resource sets and English fallback. With the
+guest back on `en-US`, Windows reported `Valid` signatures for both wizards
+and `lj1005.cat`. The printer inventory reported the Benteveo driver absent.
+
+## Benteveo 0.5.0 Windows 10 localization — November 29, 2026
+
+In the Windows 10 22H2 x64 VMware guest (build 19045.6466), the maintainer
+switched the Windows display language to Spanish and reported that the
+Benteveo translation displayed correctly. The screens reviewed and display
+scaling used were unspecified.
+
+The guest script measured SHA-256
+`0fd775d345eb8cd0eaa160035f1d5504c0eaf70cc439c25b86ad64d2f929e372`
+for `Benteveo-HPLJ1005-x64-0.5.0-self-signed.zip`, matching the final tester ZIP.
+The installed Printing Preferences DLL was version 0.5.0.0 and matched the
+ZIP's DLL by hash. The queue was on USB001. Windows reported display language
+`es-MX`, user languages `es-AR` and `en-US`, and a decimal comma.
+
+The scripted check passed for all three embedded language sets, format
+placeholders, and English resource fallback. Windows reported valid signatures
+for both wizards and the driver catalog. The guest had English and Spanish
+Windows display languages installed. Interactive Simplified Chinese, English
+fallback, DPI checks, and Windows 11 UI acceptance remain pending.
+
 ## Benteveo 0.4.0 uninstall retry — November 25, 2026
 
 In the Windows 11 25H2 VMware guest (build 26200.10066), the maintainer

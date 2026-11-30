@@ -44,7 +44,7 @@ def compare_pe(original, signed):
 def verify(directory, original):
     directory, original = Path(directory), Path(original)
     candidate.verify(original)
-    archives = list(directory.glob("*-mini-self-signed-test.zip"))
+    archives = list(directory.glob("*-self-signed*.zip"))
     require(len(archives) == 1, "Expected one mini ZIP")
     files = candidate.read_archive(archives[0], "HPLJ1005-mini")
     baseline = candidate.read_archive(next(original.glob("*-unsigned-candidate.zip")), "HPLJ1005x64")
@@ -67,8 +67,13 @@ def verify(directory, original):
     for key in prior:
         if key != "packageState":
             require(info[key] == prior[key], "Changed provenance: " + key)
-    require(any(archives[0].name == f"{prefix}-{info['version']}-mini-self-signed-test.zip"
-                for prefix in candidate.ARCHIVE_PREFIXES), "Archive/version mismatch")
+    version = info["version"]
+    if tuple(map(int, version.split("."))) >= (0, 5, 0):
+        require(archives[0].name == f"Benteveo-HPLJ1005-x64-{version}-self-signed.zip",
+                "Archive/version mismatch")
+    else:
+        require(any(archives[0].name == f"{prefix}-{version}-mini-self-signed-test.zip"
+                    for prefix in candidate.ARCHIVE_PREFIXES), "Archive/version mismatch")
     for name in ("lj1005.inf", "lj1005.gpd", "lj1005.ini"):
         require(files[name] == baseline["driver/" + name], "Changed driver payload: " + name)
     for name in plugins:

@@ -31,6 +31,14 @@ It successfully prints text, bitmaps, and multiple-page documents without a hass
 * [Test evidence](docs/TEST_STATUS.md)
 * [Release plan](docs/RELEASE_PLAN.md)
 
+## Interface languages
+
+The 0.5.0 mini ZIP includes English, Spanish, and Simplified Chinese for the prerequisite wizard,
+uninstall wizard, and the **Alignment** and **About Benteveo** tabs. Benteveo uses the first supported
+language in your Windows display-language preferences and falls back to English. Reopen the wizard
+or Printing Preferences after changing your Windows display language. The Windows Add Printer
+Wizard uses its own Windows language setting. This guide and the PowerShell fallback are in English.
+
 ## Installation using the Prerequisites Wizard
 
 For an upgrade, [fully uninstall the installed driver](#upgrade-the-driver)
@@ -169,7 +177,7 @@ $candidate = Get-Content -LiteralPath artifacts/candidate-path.txt
     -FirmwarePath 'C:\private\sihp1005.img'
 ```
 
-The second script signs and verifies the mini ZIP and prints its location under `artifacts/mini-*/`. The directory contains `Benteveo-HPLJ1005-x64-<version>-mini-self-signed-test.zip`, `Benteveo-HPLJ1005-x64-<version>-source.zip`, and `SHA256SUMS.txt`. Firmware is used locally to generate the catalog and is omitted from the ZIP. This process produces a self-signed tester package. [Packaging and installation guide](docs/MINI_INSTALL.md#build-locally)
+The second script signs and verifies the mini ZIP and prints its location under `artifacts/mini-*/`. From 0.5.0 onward, the directory contains `Benteveo-HPLJ1005-x64-<version>-self-signed.zip`, `Benteveo-HPLJ1005-x64-<version>-source.zip`, and `SHA256SUMS.txt`. Firmware is used locally to generate the catalog and is omitted from the ZIP. This process produces a self-signed tester package. [Packaging and installation guide](docs/MINI_INSTALL.md#build-locally)
 
 ## Driver architecture
 

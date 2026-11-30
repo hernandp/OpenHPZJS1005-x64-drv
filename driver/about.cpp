@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // See LICENSE in the repository root for license terms.
+#include "lj1005/ui_text.hpp"
 #include "about.hpp"
 #include "alignment_resource.h"
 #include <objidl.h>
@@ -78,11 +79,12 @@ namespace Lj1005 {
             UINT valueSize = 0;
             if (VerQueryValueW(data.data(), L"\\", &value, &valueSize) && valueSize >= sizeof(VS_FIXEDFILEINFO)) {
                 const auto& version = *static_cast<const VS_FIXEDFILEINFO*>(value);
-                auto label = L"Version " + std::to_wstring(HIWORD(version.dwProductVersionMS)) + L"." +
-                             std::to_wstring(LOWORD(version.dwProductVersionMS)) + L"." +
-                             std::to_wstring(HIWORD(version.dwProductVersionLS));
+                auto number = std::to_wstring(HIWORD(version.dwProductVersionMS)) + L"." +
+                              std::to_wstring(LOWORD(version.dwProductVersionMS)) + L"." +
+                              std::to_wstring(HIWORD(version.dwProductVersionLS));
                 if (const auto build = LOWORD(version.dwProductVersionLS))
-                    label += L"." + std::to_wstring(build);
+                    number += L"." + std::to_wstring(build);
+                const auto label = UiText::Format(UiText::AboutVersion, {number});
                 SetDlgItemTextW(dialog, IDC_ABOUT_VERSION, label.c_str());
             }
             if (VerQueryValueW(data.data(), L"\\StringFileInfo\\040904b0\\LegalCopyright", &value, &valueSize))
@@ -175,6 +177,8 @@ namespace Lj1005 {
                         SendDlgItemMessageW(dialog, IDC_ABOUT_LICENSE, WM_SETFONT,
                                             reinterpret_cast<WPARAM>(content->licenseFont), FALSE);
                 }
+                UiText::Set(dialog, IDC_ABOUT_DESCRIPTION, UiText::AboutDescription);
+                UiText::Set(dialog, IDC_ABOUT_LICENSE_LABEL, UiText::AboutLicense);
                 ShowVersion(dialog, module);
                 ShowLicense(dialog, module);
                 LoadArtwork(module, *content);
@@ -209,6 +213,9 @@ namespace Lj1005 {
         PROPSHEETPAGEW page{};
         page.dwSize = sizeof(page);
         page.hInstance = module;
+        static const auto title = UiText::Text(UiText::AboutTitle);
+        page.dwFlags = PSP_USETITLE;
+        page.pszTitle = title.c_str();
         page.pszTemplate = MAKEINTRESOURCEW(IDD_ABOUT);
         page.pfnDlgProc = AboutDialog;
         return CreatePropertySheetPageW(&page);
