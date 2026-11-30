@@ -140,7 +140,8 @@ $entries = Get-ChildItem -LiteralPath $bundle -File | ForEach-Object {
     [ordered]@{ path = $_.Name; bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant() }
 }
 $entries | Sort-Object { $_.path } | ConvertTo-Json | Set-Content (Join-Path $bundle 'SHA256-MANIFEST.json') -Encoding utf8
-$archive = Join-Path $out "Benteveo-HPLJ1005-x64-$($info.version)-mini-self-signed-test.zip"
+$suffix = if ([version]$info.version -ge [version]'0.5.0') { 'self-signed' } else { 'mini-self-signed-test' }
+$archive = Join-Path $out "Benteveo-HPLJ1005-x64-$($info.version)-$suffix.zip"
 Compress-Archive -LiteralPath $bundle -DestinationPath $archive
 Copy-Item -LiteralPath $sourceZip[0].FullName -Destination $out
 Get-FileHash -LiteralPath $archive, (Join-Path $out $info.sourceArchive) | ForEach-Object {

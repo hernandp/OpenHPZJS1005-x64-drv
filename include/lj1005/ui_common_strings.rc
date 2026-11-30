@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// See LICENSE in the repository root for license terms.
+// Arguments: stable name and ID, English, Spanish, Simplified Chinese.
+
+BENTEVEO_STRING(OperationFailed, 1000, L"The operation failed.", L"No se pudo completar la operación.", L"操作失败。")
+BENTEVEO_STRING(WindowsErrorCode, 1001, L"{1} (Windows error {2}).", L"{1} (error de Windows {2}).", L"{1}（Windows 错误 {2}）。")
+BENTEVEO_STRING(WindowsErrorDetail, 1002, L"{1}: {2} (Windows error {3}).", L"{1}: {2} (error de Windows {3}).", L"{1}：{2}（Windows 错误 {3}）。")
+BENTEVEO_STRING(MissingDriverFolder, 1003, L"Could not find the extracted driver folder.", L"No se pudo encontrar la carpeta del controlador extraído.", L"找不到解压后的驱动程序文件夹。")
+BENTEVEO_STRING(CheckAgain, 1004, L"Check again", L"Volver a comprobar", L"重新检查")
+BENTEVEO_STRING(Exit, 1005, L"E&xit", L"&Salir", L"退出(&X)")
+BENTEVEO_STRING(CatalogOpen, 1006, L"Could not open the driver catalog", L"No se pudo abrir el catálogo del controlador", L"无法打开驱动程序目录文件")
+BENTEVEO_STRING(CatalogInspect, 1007, L"Could not inspect the driver catalog", L"No se pudo inspeccionar el catálogo del controlador", L"无法检查驱动程序目录文件")
+BENTEVEO_STRING(CatalogNoSigner, 1008, L"The driver catalog has no signer.", L"El catálogo del controlador no tiene firmante.", L"驱动程序目录文件没有签名者。")
+BENTEVEO_STRING(CatalogSignerInspect, 1009, L"Could not inspect the catalog signer", L"No se pudo verificar el firmante del catálogo", L"无法检查目录文件的签名者")
+BENTEVEO_STRING(CatalogSignerRead, 1010, L"Could not read the catalog signer", L"No se pudo leer el firmante del catálogo", L"无法读取目录文件的签名者")
+BENTEVEO_STRING(HashOpen, 1011, L"Could not open Windows SHA-256.", L"No se pudo inicializar SHA-256 en Windows.", L"无法初始化 Windows SHA-256。")
+BENTEVEO_STRING(HashVerify, 1012, L"Could not verify the SHA-256 digest.", L"No se pudo verificar el hash SHA-256.", L"无法验证 SHA-256 摘要。")
+BENTEVEO_STRING(RequiredFileInspect, 1013, L"Could not inspect the required file", L"No se pudo inspeccionar el archivo requerido", L"无法检查所需文件")
+BENTEVEO_STRING(RequiredFileType, 1014, L"The file has an unexpected type or size.", L"El tipo o tamaño del archivo no es el esperado.", L"文件类型或大小与预期不符。")
+BENTEVEO_STRING(RequiredFileRead, 1015, L"Could not read the required file", L"No se pudo leer el archivo requerido", L"无法读取所需文件")
+BENTEVEO_STRING(RequiredFilePartial, 1016, L"The file could not be read completely.", L"No se pudo leer el archivo completo.", L"无法完整读取文件。")
+BENTEVEO_STRING(RequiredFileOpen, 1017, L"Could not open the required file", L"No se pudo abrir el archivo requerido", L"无法打开所需文件")
+BENTEVEO_STRING(CertificateMismatch, 1018, L"The tester certificate differs from the Benteveo signing identity.", L"El certificado de prueba no coincide con la identidad de firma de Benteveo.", L"测试证书与 Benteveo 的签名身份不符。")
+BENTEVEO_STRING(CertificateDecode, 1019, L"Could not decode the tester certificate", L"No se pudo decodificar el certificado de prueba", L"无法解码测试证书")
+BENTEVEO_STRING(CatalogSignerMismatch, 1020, L"The catalog signer differs from the Benteveo signing identity.", L"El firmante del catálogo no coincide con la identidad de firma de Benteveo.", L"目录文件的签名者与 Benteveo 的签名身份不符。")
+BENTEVEO_STRING(CatalogSignature, 1021, L"The driver catalog signature could not be verified", L"No se pudo verificar la firma del catálogo del controlador", L"无法验证驱动程序目录文件的签名")

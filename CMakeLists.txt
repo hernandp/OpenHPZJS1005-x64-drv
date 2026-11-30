@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # See LICENSE in the repository root for license terms.
 cmake_minimum_required(VERSION 3.24)
-project(HPLJ1005x64 VERSION 0.4.0 LANGUAGES C CXX)
+project(HPLJ1005x64 VERSION 0.5.0 LANGUAGES C CXX)
 set(OPENZJS_VERSION "${PROJECT_VERSION}.0")
 # Windows stores each version component as a 16-bit integer.
 foreach(component IN ITEMS PROJECT_VERSION_MAJOR PROJECT_VERSION_MINOR PROJECT_VERSION_PATCH)
@@ -53,7 +53,7 @@ if(WIN32)
   add_executable(BenteveoUninstall WIN32 src/uninstall_wizard.cpp src/uninstall_wizard.rc
     src/uninstall_wizard.manifest src/uninstall.cpp src/package_trust.cpp)
   add_windows_version(BenteveoUninstall "Benteveo uninstall wizard" "BenteveoUninstall.exe" VFT_APP)
-  target_include_directories(BenteveoUninstall PRIVATE .)
+  target_include_directories(BenteveoUninstall PRIVATE include .)
   target_compile_definitions(BenteveoUninstall PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
     BENTEVEO_PACKAGE_VERSION=L\"${OPENZJS_VERSION}\")
   target_link_libraries(BenteveoUninstall PRIVATE advapi32 bcrypt comctl32 crypt32 gdiplus
@@ -114,6 +114,14 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME firmware COMMAND firmware_tests)
   if(WIN32)
+    add_executable(ui_text_tests tests/ui_text_tests.cpp)
+    target_include_directories(ui_text_tests PRIVATE include)
+    target_compile_definitions(ui_text_tests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    if(MSVC)
+      target_compile_options(ui_text_tests PRIVATE /W4 /WX /EHsc /utf-8)
+    endif()
+    add_test(NAME ui_language_resources COMMAND ui_text_tests "$<TARGET_FILE:BenteveoPrerequisites>"
+      "$<TARGET_FILE:BenteveoUninstall>" "$<TARGET_FILE:lj1005ui>")
     add_executable(queue_test src/queue_test.cpp)
     target_compile_definitions(queue_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(queue_test PRIVATE gdi32 winspool)

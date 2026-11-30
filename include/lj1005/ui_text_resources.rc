@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// See LICENSE in the repository root for license terms.
+// Included by a resource script with BENTEVEO_LOCAL_STRINGS set to its catalog.
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+STRINGTABLE
+BEGIN
+#define BENTEVEO_STRING(name, id, en, es, zh) id en
+#include "ui_common_strings.rc"
+#include BENTEVEO_LOCAL_STRINGS
+#undef BENTEVEO_STRING
+END
+
+LANGUAGE LANG_SPANISH, SUBLANG_SPANISH_MODERN
+STRINGTABLE
+BEGIN
+#define BENTEVEO_STRING(name, id, en, es, zh) id es
+#include "ui_common_strings.rc"
+#include BENTEVEO_LOCAL_STRINGS
+#undef BENTEVEO_STRING
+END
+
+LANGUAGE LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED
+STRINGTABLE
+BEGIN
+#define BENTEVEO_STRING(name, id, en, es, zh) id zh
+#include "ui_common_strings.rc"
+#include BENTEVEO_LOCAL_STRINGS
+#undef BENTEVEO_STRING
+END

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // See LICENSE in the repository root for license terms.
+#include "lj1005/ui_text.hpp"
 #include "prerequisites.hpp"
 #include "package_trust.hpp"
 #include "lj1005/usb.hpp"
@@ -40,29 +41,14 @@ namespace Lj1005::Prerequisites {
             L"SYSTEM\\CurrentControlSet\\Control\\Print\\Monitors\\USB Monitor\\Ports\\";
         constexpr std::array STORES{L"Root", L"TrustedPublisher"};
 
-        struct WindowsError : std::system_error {
-            WindowsError(const char* action, DWORD code)
-                : std::system_error(static_cast<int>(code), std::system_category(), action) {}
-        };
-
-        void Require(BOOL success, const char* action) {
+        void Require(BOOL success, UiText::Id action) {
             if (!success)
-                throw WindowsError(action, GetLastError());
+                throw UiText::NativeError(action, GetLastError());
         }
 
         void CheckCanceled(std::stop_token stop) {
             if (stop.stop_requested())
-                throw std::runtime_error("Firmware download canceled.");
-        }
-
-        std::wstring Widen(const char* message) {
-            const auto length = MultiByteToWideChar(CP_UTF8, 0, message, -1, nullptr, 0);
-            if (!length)
-                return L"The operation failed.";
-            std::wstring result(static_cast<std::size_t>(length), L'\0');
-            MultiByteToWideChar(CP_UTF8, 0, message, -1, result.data(), length);
-            result.pop_back();
-            return result;
+                throw UiText::Error(UiText::DownloadCanceled);
         }
 
         struct CloseHandleGuard {
@@ -85,10 +71,10 @@ namespace Lj1005::Prerequisites {
 
         Certificate VerifyCertificate(const Fs::path& directory) {
             if (!Fs::is_regular_file(directory / INF_NAME))
-                throw std::runtime_error("Extract the complete mini ZIP. The driver INF is missing.");
+                throw UiText::Error(UiText::InfMissing);
             auto certificate = ReadTesterCertificate(directory);
             if (CertVerifyTimeValidity(nullptr, certificate->pCertInfo))
-                throw std::runtime_error("The tester certificate is outside its validity period.");
+                throw UiText::Error(UiText::CertificateExpired);
             VerifyCatalog(ReadOrdinaryFile(directory / CATALOG_NAME), certificate.get());
             return certificate;
         }
@@ -101,7 +87,7 @@ namespace Lj1005::Prerequisites {
                     CERT_SYSTEM_STORE_LOCAL_MACHINE | CERT_STORE_READONLY_FLAG | CERT_STORE_OPEN_EXISTING_FLAG, name)};
                 if (!store.handle && GetLastError() != static_cast<DWORD>(CRYPT_E_NOT_FOUND) &&
                     GetLastError() != ERROR_FILE_NOT_FOUND)
-                    throw WindowsError("Could not read the local computer certificate store", GetLastError());
+                    throw UiText::NativeError(UiText::StoreRead, GetLastError());
                 Certificate found(store.handle ? CertFindCertificateInStore(store.handle, X509_ASN_ENCODING, 0,
                                                                             CERT_FIND_EXISTING, certificate, nullptr)
                                                : nullptr,
@@ -114,7 +100,7 @@ namespace Lj1005::Prerequisites {
 
         void VerifyFirmware(std::span<const BYTE> bytes) {
             if (bytes.size() != FIRMWARE_BYTES || Hash(bytes) != FIRMWARE_SHA256)
-                throw std::runtime_error("The image does not match the original HP LaserJet 1005 firmware.");
+                throw UiText::Error(UiText::FirmwareMismatch);
         }
 
         struct TemporaryFile {
@@ -129,7 +115,7 @@ namespace Lj1005::Prerequisites {
         Fs::path UniquePath(const Fs::path& directory, const wchar_t* suffix) {
             GUID id{};
             if (FAILED(CoCreateGuid(&id)))
-                throw std::runtime_error("Could not create a temporary file name.");
+                throw UiText::Error(UiText::TemporaryName);
             wchar_t text[40]{};
             StringFromGUID2(id, text, ARRAYSIZE(text));
             return directory / (std::wstring(text) + suffix);
@@ -143,18 +129,18 @@ namespace Lj1005::Prerequisites {
             {
                 const CloseHandleGuard file{
                     CreateFileW(staged.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr)};
-                Require(file.handle != INVALID_HANDLE_VALUE, "Could not write in the extracted driver folder");
+                Require(file.handle != INVALID_HANDLE_VALUE, UiText::ExtractedFolderWrite);
                 cleanup.path = staged;
                 DWORD written = 0;
                 Require(WriteFile(file.handle, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) &&
                             written == bytes.size(),
-                        "Could not save the verified firmware");
+                        UiText::VerifiedFirmwareSave);
             }
             CheckCanceled(stop);
             const auto output = directory / FIRMWARE_NAME;
             if (!MoveFileW(staged.c_str(), output.c_str())) {
                 if (GetLastError() != ERROR_ALREADY_EXISTS && GetLastError() != ERROR_FILE_EXISTS)
-                    throw WindowsError("Could not place the verified firmware beside the INF", GetLastError());
+                    throw UiText::NativeError(UiText::FirmwarePlace, GetLastError());
                 VerifyFirmware(ReadOrdinaryFile(output, FIRMWARE_BYTES));
             }
         }
@@ -192,13 +178,13 @@ namespace Lj1005::Prerequisites {
         for (const auto& name : MissingStores(certificate.get())) {
             const Store store{
                 CertOpenStore(CERT_STORE_PROV_SYSTEM_REGISTRY_W, 0, 0, CERT_SYSTEM_STORE_LOCAL_MACHINE, name.c_str())};
-            Require(store.handle != nullptr, "Could not open the local computer certificate store for writing");
+            Require(store.handle != nullptr, UiText::StoreWrite);
             Require(
                 CertAddCertificateContextToStore(store.handle, certificate.get(), CERT_STORE_ADD_USE_EXISTING, nullptr),
-                "Windows could not add the tester certificate");
+                UiText::CertificateAdd);
         }
         if (!MissingStores(certificate.get()).empty())
-            throw std::runtime_error("Tester trust is still missing. Check the computer's certificate policy.");
+            throw UiText::Error(UiText::TrustStillMissing);
     }
 
     void SupplyFirmware(const Fs::path& directory, const Fs::path& image) {
@@ -208,17 +194,16 @@ namespace Lj1005::Prerequisites {
     void ExtractFirmware(const Fs::path& archive, const Fs::path& directory, std::stop_token stop) {
         const Apartment apartment;
         if (FAILED(apartment.result))
-            throw std::runtime_error("Could not initialize Windows Shell ZIP support.");
+            throw UiText::Error(UiText::ShellZipInitialize);
         const auto entry = archive / FIRMWARE_NAME;
         IShellItem* item = nullptr;
         if (FAILED(SHCreateItemFromParsingName(entry.c_str(), nullptr, IID_PPV_ARGS(&item))))
-            throw std::runtime_error(
-                "Windows could not open sihp1005.img in the HP archive. Browse for the original image.");
+            throw UiText::Error(UiText::ShellZipOpen);
         const std::unique_ptr<IShellItem, void (*)(IShellItem*)> itemOwner(item,
                                                                            [](IShellItem* value) { value->Release(); });
         IStream* stream = nullptr;
         if (FAILED(item->BindToHandler(nullptr, BHID_Stream, IID_PPV_ARGS(&stream))))
-            throw std::runtime_error("Windows could not read the HP archive. Browse for the original firmware image.");
+            throw UiText::Error(UiText::ShellZipRead);
         const std::unique_ptr<IStream, void (*)(IStream*)> streamOwner(stream,
                                                                        [](IStream* value) { value->Release(); });
         Bytes bytes(FIRMWARE_BYTES + 1);
@@ -227,7 +212,7 @@ namespace Lj1005::Prerequisites {
             CheckCanceled(stop);
             ULONG count = 0;
             if (FAILED(stream->Read(bytes.data() + total, static_cast<ULONG>(bytes.size() - total), &count)))
-                throw std::runtime_error("Windows could not extract the original HP image.");
+                throw UiText::Error(UiText::ShellZipExtract);
             if (!count)
                 break;
             total += count;
@@ -240,56 +225,55 @@ namespace Lj1005::Prerequisites {
                           const std::function<void(std::size_t)>& progress) {
         const InternetHandle session{
             WinHttpOpen(L"Benteveo prerequisites", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0)};
-        Require(session.handle != nullptr, "Could not start WinHTTP");
+        Require(session.handle != nullptr, UiText::WinHttpStart);
         Require(WinHttpSetTimeouts(session.handle, REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS,
                                    REQUEST_TIMEOUT_MS),
-                "Could not configure WinHTTP timeouts");
+                UiText::WinHttpTimeouts);
         const InternetHandle connection{WinHttpConnect(session.handle, HP_HOST, INTERNET_DEFAULT_HTTPS_PORT, 0)};
-        Require(connection.handle != nullptr, "Could not connect to HP");
+        Require(connection.handle != nullptr, UiText::HpConnect);
         const InternetHandle request{
             WinHttpOpenRequest(connection.handle, L"GET", HP_PATH, nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE)};
-        Require(request.handle != nullptr, "Could not create the HP download request");
+        Require(request.handle != nullptr, UiText::HpRequestCreate);
         DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
         Require(WinHttpSetOption(request.handle, WINHTTP_OPTION_REDIRECT_POLICY, &redirects, sizeof(redirects)),
-                "Could not configure the HP download request");
+                UiText::HpRequestConfigure);
         CheckCanceled(stop);
         const auto deadline = std::chrono::steady_clock::now() + DOWNLOAD_TIMEOUT;
-        Require(WinHttpSendRequest(request.handle, nullptr, 0, nullptr, 0, 0, 0), "Could not request the HP download");
+        Require(WinHttpSendRequest(request.handle, nullptr, 0, nullptr, 0, 0, 0), UiText::HpRequestSend);
         CheckCanceled(stop);
-        Require(WinHttpReceiveResponse(request.handle, nullptr), "Could not receive the HP download");
+        Require(WinHttpReceiveResponse(request.handle, nullptr), UiText::HpReceive);
         DWORD status = 0;
         DWORD statusSize = sizeof(status);
         Require(WinHttpQueryHeaders(request.handle, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr,
                                     &status, &statusSize, nullptr),
-                "Could not read the HP download status");
+                UiText::HpStatusRead);
         if (status != HTTP_OK)
-            throw std::runtime_error("HP returned HTTP " + std::to_string(status) +
-                                     ". Retry or browse for the original image.");
+            throw UiText::Error(UiText::Format(UiText::HpHttpStatus, {std::to_wstring(status)}));
 
         const auto temporary = UniquePath(Fs::temp_directory_path(), L".zip");
         TemporaryFile archive;
         {
             const CloseHandleGuard file{CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
                                                     FILE_ATTRIBUTE_TEMPORARY, nullptr)};
-            Require(file.handle != INVALID_HANDLE_VALUE, "Could not create the temporary HP archive");
+            Require(file.handle != INVALID_HANDLE_VALUE, UiText::HpArchiveCreate);
             archive.path = temporary;
             std::array<BYTE, DOWNLOAD_BUFFER_BYTES> buffer{};
             std::size_t total = 0;
             for (;;) {
                 CheckCanceled(stop);
                 if (std::chrono::steady_clock::now() >= deadline)
-                    throw std::runtime_error("The HP download timed out. Retry or browse for the original image.");
+                    throw UiText::Error(UiText::HpDownloadTimeout);
                 DWORD bytes = 0;
                 Require(WinHttpReadData(request.handle, buffer.data(), static_cast<DWORD>(buffer.size()), &bytes),
-                        "Could not read the HP download");
+                        UiText::HpDownloadRead);
                 if (!bytes)
                     break;
                 total += bytes;
                 if (total > MAX_DOWNLOAD_BYTES)
-                    throw std::runtime_error("The HP download is larger than expected.");
+                    throw UiText::Error(UiText::HpDownloadTooLarge);
                 DWORD written = 0;
                 Require(WriteFile(file.handle, buffer.data(), bytes, &written, nullptr) && written == bytes,
-                        "Could not save the temporary HP archive");
+                        UiText::HpArchiveSave);
                 progress(total);
             }
         }
@@ -315,17 +299,16 @@ namespace Lj1005::Prerequisites {
         std::ranges::sort(ids);
         ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
         if (ids.empty())
-            throw std::runtime_error("Connect the original HP LaserJet 1005, turn it on, and retry.");
+            throw UiText::Error(UiText::UsbConnect);
         if (ids.size() != 1)
-            throw std::runtime_error("Leave only the LaserJet 1005 you want to install connected, then retry.");
+            throw UiText::Error(UiText::UsbMultiplePrinters);
 
         DWORD needed = 0;
         DWORD count = 0;
         if (EnumPortsW(nullptr, SPOOLER_PORT_LEVEL, nullptr, 0, &needed, &count) || !needed)
-            throw std::runtime_error("Windows has not exposed a USB print port. Check the Print Spooler and retry.");
+            throw UiText::Error(UiText::UsbNoSpoolerPort);
         Bytes buffer(needed);
-        Require(EnumPortsW(nullptr, SPOOLER_PORT_LEVEL, buffer.data(), needed, &needed, &count),
-                "Could not list Windows print ports");
+        Require(EnumPortsW(nullptr, SPOOLER_PORT_LEVEL, buffer.data(), needed, &needed, &count), UiText::UsbPortList);
         const auto* ports = reinterpret_cast<PORT_INFO_2W*>(buffer.data());
         std::wstring match;
         for (DWORD index = 0; index < count; ++index) {
@@ -340,12 +323,11 @@ namespace Lj1005::Prerequisites {
                 CompareStringOrdinal(id, -1, ids.front().c_str(), -1, TRUE) != CSTR_EQUAL)
                 continue;
             if (!match.empty())
-                throw std::runtime_error("More than one USB port matches. Reconnect the printer and retry.");
+                throw UiText::Error(UiText::UsbMultiplePorts);
             match = name;
         }
         if (match.empty())
-            throw std::runtime_error(
-                "Windows sees the printer but has not exposed its matching USB port. Reconnect and retry.");
+            throw UiText::Error(UiText::UsbNoMatch);
         return match;
     }
 
@@ -353,29 +335,28 @@ namespace Lj1005::Prerequisites {
         Status status;
         try {
             status.missingStores = MissingCertificateStores(directory);
-            status.certificate = status.missingStores.empty() ? Check{true, L"Tester trust is installed."}
-                                                              : Check{false, L"Tester trust must be installed."};
+            status.certificate = status.missingStores.empty() ? Check{true, UiText::Text(UiText::TrustPresent)}
+                                                              : Check{false, UiText::Text(UiText::TrustRequired)};
         }
         catch (const std::exception& error) {
-            status.certificate.detail = Widen(error.what());
+            status.certificate.detail = UiText::Describe(error);
         }
         try {
             VerifyFirmware(ReadOrdinaryFile(directory / FIRMWARE_NAME, FIRMWARE_BYTES));
-            status.firmware = {true, L"The original sihp1005.img is verified."};
+            status.firmware = {true, UiText::Text(UiText::FirmwareVerified)};
         }
         catch (const std::exception&) {
             std::error_code error;
             const auto file = Fs::symlink_status(directory / FIRMWARE_NAME, error);
-            status.firmware.detail = file.type() == Fs::file_type::not_found
-                                         ? L"sihp1005.img is missing."
-                                         : L"Cannot verify sihp1005.img. Move it aside before replacing it.";
+            status.firmware.detail = file.type() == Fs::file_type::not_found ? UiText::Text(UiText::FirmwareMissing)
+                                                                             : UiText::Text(UiText::FirmwareInvalid);
         }
         try {
             status.port = FindPort();
-            status.usb = {true, L"Select " + status.port + L" in Have Disk."};
+            status.usb = {true, UiText::Format(UiText::UseDetectedPort, {status.port})};
         }
         catch (const std::exception& error) {
-            status.usb.detail = Widen(error.what());
+            status.usb.detail = UiText::Describe(error);
         }
         return status;
     }

@@ -17,7 +17,6 @@ namespace Lj1005::Uninstall {
         constexpr UINT WORK_COMPLETE = WM_APP + 1;
         constexpr UINT WORK_PROGRESS = WM_APP + 2;
         constexpr DWORD PATH_CAPACITY = 32768;
-        constexpr wchar_t TITLE[] = L"Project Benteveo Uninstall Wizard";
 
         enum class Work {
             inspect,
@@ -25,45 +24,35 @@ namespace Lj1005::Uninstall {
             trust
         };
 
-        std::wstring Widen(const char* text) {
-            const auto length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, nullptr, 0);
-            const auto encoding = length ? CP_UTF8 : CP_ACP;
-            const auto size = length ? length : MultiByteToWideChar(encoding, 0, text, -1, nullptr, 0);
-            if (!size)
-                return L"The operation failed.";
-            std::wstring result(static_cast<std::size_t>(size), L'\0');
-            MultiByteToWideChar(encoding, 0, text, -1, result.data(), size);
-            result.pop_back();
-            return result;
-        }
-
         Fs::path ProgramFolder() {
             std::wstring buffer(PATH_CAPACITY, L'\0');
             const auto length = GetModuleFileNameW(nullptr, buffer.data(), PATH_CAPACITY);
             if (!length || length >= PATH_CAPACITY)
-                throw std::runtime_error("Could not find the extracted driver folder.");
+                throw UiText::Error(UiText::MissingDriverFolder);
             buffer.resize(length);
             return Fs::path(buffer).parent_path();
         }
 
         std::wstring Describe(const State& state) {
-            std::wstring text = L"Reference version " + state.version + L"\r\n";
+            auto text = UiText::Format(UiText::ReferenceVersion, {state.version}) + L"\r\n";
             for (const auto& queue : state.queues) {
-                text += L"\r\nQueue: " + queue.name + L" (" + queue.port + L")";
+                text += L"\r\n" + UiText::Format(UiText::QueueDetails, {queue.name, queue.port});
                 if (queue.jobs)
-                    text += L" — pending jobs: " + std::to_wstring(queue.jobs);
+                    text += UiText::Format(UiText::QueuePending, {std::to_wstring(queue.jobs)});
             }
             if (state.driver)
-                text += L"\r\nPrinter driver: HP Laserjet 1005 (Project Benteveo Driver)";
+                text +=
+                    L"\r\n" + UiText::Format(UiText::PrinterDriver, {L"HP Laserjet 1005 (Project Benteveo Driver)"});
             if (!state.publishedInf.empty())
-                text += L"\r\nDriver Store package: " + state.publishedInf;
+                text += L"\r\n" + UiText::Format(UiText::DriverStorePackage, {state.publishedInf});
             if (state.monitor)
-                text += L"\r\nBenteveo firmware monitor registration";
+                text += L"\r\n" + UiText::Text(UiText::MonitorRegistered);
             for (const auto& file : state.files)
                 text += L"\r\n" + file.native();
             if (!state.HasDriverComponents())
-                text += L"\r\nThe Benteveo driver, queues, monitor and installed files are absent.";
-            text += state.testerTrust ? L"\r\n\r\nTester trust is present." : L"\r\n\r\nTester trust is absent.";
+                text += L"\r\n" + UiText::Text(UiText::ComponentsAbsent);
+            text += L"\r\n\r\n" +
+                    UiText::Text(state.testerTrust ? UiText::UninstallTrustPresent : UiText::UninstallTrustAbsent);
             return text;
         }
 
@@ -97,9 +86,8 @@ namespace Lj1005::Uninstall {
                 started = true;
                 if (operation != Work::trust)
                     completed = false;
-                SetDlgItemTextW(page, IDC_STATUS,
-                                operation == Work::trust ? L"Checking certificate dependencies..."
-                                                         : L"Checking Windows printing components...");
+                UiText::Set(page, IDC_STATUS,
+                            operation == Work::trust ? UiText::CertificateDependencies : UiText::CheckingComponents);
                 PropSheet_SetWizButtons(GetParent(page), PSWIZB_DISABLEDFINISH);
                 EnableWindow(GetDlgItem(GetParent(page), IDCANCEL), FALSE);
                 for (const int id : {IDC_CHECK, IDC_CERTIFICATE})
@@ -110,8 +98,8 @@ namespace Lj1005::Uninstall {
                         if (operation == Work::inspect)
                             outcome.state = Inspect(package);
                         else if (operation == Work::remove)
-                            outcome.state = Remove(package, state.value(), [page](const wchar_t* step) {
-                                PostMessageW(page, WORK_PROGRESS, 0, reinterpret_cast<LPARAM>(step));
+                            outcome.state = Remove(package, state.value(), [page](UiText::Id step) {
+                                PostMessageW(page, WORK_PROGRESS, step, 0);
                             });
                         else
                             outcome.state = RemoveTrust(package);
@@ -124,17 +112,18 @@ namespace Lj1005::Uninstall {
                              code == ERROR_PRINTER_DRIVER_PACKAGE_IN_USE || code == ERROR_SHARING_VIOLATION ||
                              code == ERROR_BUSY || code == ERROR_SUCCESS_REBOOT_REQUIRED ||
                              code == ERROR_SUCCESS_RESTART_REQUIRED);
-                        outcome.error = Widen(error.what()) + L" (Windows error " + std::to_wstring(code) + L").";
+                        outcome.error = UiText::Describe(error);
                     }
                     catch (const std::exception& error) {
-                        outcome.error = Widen(error.what());
+                        outcome.error = UiText::Describe(error);
                     }
                     if (!outcome.error.empty() && operation != Work::inspect) {
                         try {
                             outcome.state = Inspect(package);
                         }
                         catch (const std::exception& error) {
-                            outcome.error += L"\r\nCould not verify remaining components. " + Widen(error.what());
+                            outcome.error +=
+                                L"\r\n" + UiText::Format(UiText::VerifyRemaining, {UiText::Describe(error)});
                         }
                     }
                     result = std::move(outcome);
@@ -146,7 +135,7 @@ namespace Lj1005::Uninstall {
                 const HWND sheet = GetParent(page);
                 const bool canRemove =
                     state && state->HasDriverComponents() && !state->HasPendingJobs() && result.error.empty();
-                PropSheet_SetFinishText(sheet, canRemove ? L"&Remove" : L"E&xit");
+                PropSheet_SetFinishText(sheet, UiText::Text(canRemove ? UiText::Remove : UiText::Exit).c_str());
                 PropSheet_SetWizButtons(sheet, PSWIZB_BACK | PSWIZB_FINISH);
                 EnableWindow(GetDlgItem(sheet, IDCANCEL), TRUE);
                 const bool certificate = completed && state && state->testerTrust;
@@ -154,23 +143,22 @@ namespace Lj1005::Uninstall {
                 ShowWindow(GetDlgItem(page, IDC_CHECK), completed ? SW_HIDE : SW_SHOW);
                 for (const int id : {IDC_CHECK, IDC_CERTIFICATE})
                     EnableWindow(GetDlgItem(page, id), TRUE);
-                SetDlgItemTextW(page, IDC_HEADING, completed ? L"Removal complete" : L"Review removal");
+                UiText::Set(page, IDC_HEADING, completed ? UiText::RemovalComplete : UiText::ReviewRemoval);
 
-                const wchar_t* status = L"Checking the extracted driver package.";
+                auto status = UiText::CheckingPackage;
                 if (result.restart)
-                    status = L"Restart Windows and reopen the wizard to finish cleanup.";
+                    status = UiText::RestartCleanup;
                 else if (!result.error.empty())
-                    status =
-                        action == Work::trust ? L"Certificate cleanup needs attention." : L"Removal needs attention.";
+                    status = action == Work::trust ? UiText::CertificateAttention : UiText::RemovalAttention;
                 else if (completed)
-                    status = L"The driver cleanup check passed.";
+                    status = UiText::CleanupPassed;
                 else if (state && state->HasPendingJobs())
-                    status = L"Finish or cancel the listed print jobs, then check again.";
+                    status = UiText::FinishQueuedJobs;
                 else if (canRemove)
-                    status = L"Click Remove to remove the listed components.";
-                SetDlgItemTextW(page, IDC_STATUS, status);
+                    status = UiText::ClickRemove;
+                UiText::Set(page, IDC_STATUS, status);
 
-                std::wstring details = L"Package: " + package.native() + L"\r\n";
+                auto details = UiText::Format(UiText::PackagePath, {package.native()}) + L"\r\n";
                 if (!result.error.empty())
                     details += L"\r\n" + result.error + L"\r\n";
                 if (state)
@@ -183,6 +171,14 @@ namespace Lj1005::Uninstall {
             if (message == WM_INITDIALOG) {
                 const auto* info = reinterpret_cast<const PROPSHEETPAGEW*>(data);
                 SetWindowLongPtrW(page, DWLP_USER, info->lParam);
+                if (!GetDlgItem(page, IDC_DETAILS)) {
+                    UiText::Set(page, IDC_HEADING, UiText::UninstallWelcome);
+                    UiText::Set(page, IDC_WELCOME_MATCHING, UiText::UninstallMatching);
+                    UiText::Set(page, IDC_WELCOME_CLOSE, UiText::ClosePrinting);
+                    UiText::Set(page, IDC_WELCOME_RECORD, UiText::RecordSettings);
+                }
+                UiText::Set(page, IDC_CHECK, UiText::CheckAgain);
+                UiText::Set(page, IDC_CERTIFICATE, UiText::RemoveCertificate);
                 WizardStyle::StyleHeading(page, IDC_HEADING);
                 ShowWindow(GetDlgItem(page, IDC_CERTIFICATE), SW_HIDE);
                 return TRUE;
@@ -228,17 +224,16 @@ namespace Lj1005::Uninstall {
                     wizard->Start(page, Work::inspect);
                     return TRUE;
                 case IDC_CERTIFICATE:
-                    if (MessageBoxW(
-                            page,
-                            L"Remove the Benteveo tester certificate from the local computer's Trusted Root and Trusted Publishers stores?",
-                            TITLE, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES)
+                    if (MessageBoxW(page, UiText::Text(UiText::RemoveCertificateConsent).c_str(),
+                                    UiText::Text(UiText::UninstallTitle).c_str(),
+                                    MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES)
                         wizard->Start(page, Work::trust);
                     return TRUE;
                 default:
                     return FALSE;
                 }
             case WORK_PROGRESS:
-                SetDlgItemTextW(page, IDC_STATUS, reinterpret_cast<const wchar_t*>(data));
+                UiText::Set(page, IDC_STATUS, static_cast<UiText::Id>(parameter));
                 return TRUE;
             case WORK_COMPLETE:
                 wizard->worker.join();
@@ -282,7 +277,8 @@ namespace Lj1005::Uninstall {
             sheet.dwSize = sizeof(sheet);
             sheet.dwFlags = PSH_WIZARD97 | PSH_PROPSHEETPAGE;
             sheet.hInstance = instance;
-            sheet.pszCaption = TITLE;
+            const auto title = UiText::Text(UiText::UninstallTitle);
+            sheet.pszCaption = title.c_str();
             sheet.nPages = static_cast<UINT>(pages.size());
             sheet.ppsp = pages.data();
             return PropertySheetW(&sheet) == -1 ? 1 : 0;
@@ -295,8 +291,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         return Lj1005::Uninstall::Run(instance);
     }
     catch (const std::exception& error) {
-        using namespace Lj1005::Uninstall;
-        MessageBoxW(nullptr, Widen(error.what()).c_str(), TITLE, MB_OK | MB_ICONERROR);
+        using namespace Lj1005::UiText;
+        MessageBoxW(nullptr, Describe(error).c_str(), Text(UninstallTitle).c_str(), MB_OK | MB_ICONERROR);
         return 1;
     }
 }

@@ -5,6 +5,12 @@ Versions use `major.minor.release`. Windows driver metadata adds a trailing
 public release dates. Earlier entries summarize changes made while that version
 was current; these were development and tester builds.
 
+## 0.5.0 — 2026-11-29
+
+- Add Spanish and Simplified Chinese to both wizards and the Alignment and About Benteveo tabs.
+- Select the language from Windows display preferences, with English as the fallback.
+- Ship all three languages in one mini ZIP.
+
 ## 0.4.0 — 2026-11-25
 
 - Add a native uninstall wizard with a removal preview, restart-and-retry guidance and optional tester certificate cleanup.

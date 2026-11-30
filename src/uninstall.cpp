@@ -39,16 +39,16 @@ namespace Lj1005::Uninstall {
         constexpr DWORD PRINTER_LEVEL = 2;
         constexpr DWORD DRIVER_LEVEL = 8;
 
-        [[noreturn]] void WindowsError(const char* action, DWORD error = GetLastError()) {
-            throw std::system_error(static_cast<int>(error), std::system_category(), action);
+        [[noreturn]] void WindowsError(UiText::Id action, DWORD error = GetLastError()) {
+            throw UiText::NativeError(action, error);
         }
 
-        void Require(BOOL success, const char* action) {
+        void Require(BOOL success, UiText::Id action) {
             if (!success)
                 WindowsError(action);
         }
 
-        void CheckStatus(DWORD error, const char* action) {
+        void CheckStatus(DWORD error, UiText::Id action) {
             if (error != ERROR_SUCCESS)
                 WindowsError(action, error);
         }
@@ -85,7 +85,7 @@ namespace Lj1005::Uninstall {
 
             explicit Inf(const Fs::path& path)
                 : handle(SetupOpenInfFileW(path.c_str(), nullptr, INF_STYLE_WIN4, nullptr)) {
-                Require(handle != INVALID_HANDLE_VALUE, "Could not open a driver INF");
+                Require(handle != INVALID_HANDLE_VALUE, UiText::DriverInfOpen);
             }
 
             ~Inf() {
@@ -101,8 +101,7 @@ namespace Lj1005::Uninstall {
                 if (!length)
                     return {};
                 std::wstring value(length, L'\0');
-                Require(SetupGetStringFieldW(&context, field, value.data(), length, nullptr),
-                        "Could not read an INF field");
+                Require(SetupGetStringFieldW(&context, field, value.data(), length, nullptr), UiText::DriverInfField);
                 value.resize(length - 1);
                 return value;
             }
@@ -114,11 +113,11 @@ namespace Lj1005::Uninstall {
 
             explicit Catalog(const Fs::path& path)
                 : handle(CryptCATOpen(const_cast<wchar_t*>(path.c_str()), CRYPTCAT_OPEN_EXISTING, 0, 0, 0)) {
-                Require(handle != INVALID_HANDLE_VALUE, "Could not inspect the catalog members");
+                Require(handle != INVALID_HANDLE_VALUE, UiText::CatalogMembers);
                 if (!CryptCATAdminAcquireContext2(&admin, nullptr, BCRYPT_SHA256_ALGORITHM, nullptr, 0)) {
                     const auto error = GetLastError();
                     CryptCATClose(handle);
-                    WindowsError("Could not initialize catalog hashing", error);
+                    WindowsError(UiText::CatalogHashInitialize, error);
                 }
             }
 
@@ -129,11 +128,10 @@ namespace Lj1005::Uninstall {
 
             void VerifyMember(HANDLE file) const {
                 DWORD size = 0;
-                Require(CryptCATAdminCalcHashFromFileHandle2(admin, file, &size, nullptr, 0),
-                        "Could not size a catalog file hash");
+                Require(CryptCATAdminCalcHashFromFileHandle2(admin, file, &size, nullptr, 0), UiText::CatalogHashSize);
                 Bytes hash(size);
                 Require(size && CryptCATAdminCalcHashFromFileHandle2(admin, file, &size, hash.data(), 0),
-                        "Could not calculate a catalog file hash");
+                        UiText::CatalogHashCalculate);
                 constexpr wchar_t HEX[] = L"0123456789ABCDEF";
                 std::wstring tag;
                 for (const auto byte : hash) {
@@ -141,8 +139,7 @@ namespace Lj1005::Uninstall {
                     tag += HEX[byte & 0xf];
                 }
                 if (!CryptCATGetMemberInfo(handle, tag.data()))
-                    throw std::runtime_error(
-                        "A reference file does not match the signed catalog. Extract a fresh copy of the matching ZIP.");
+                    throw UiText::Error(UiText::ReferenceHashMismatch);
             }
         };
 
@@ -162,27 +159,25 @@ namespace Lj1005::Uninstall {
             reference.certificate = ReadTesterCertificate(directory);
             const auto path = directory / CATALOG;
             const auto file = OpenFile(path);
-            Require(file.value != INVALID_HANDLE_VALUE, "Could not open the reference catalog");
+            Require(file.value != INVALID_HANDLE_VALUE, UiText::ReferenceCatalogOpen);
             const auto bytes = ReadOrdinaryFile(file.value, MAX_PACKAGE_FILE_BYTES);
             VerifyCatalog(bytes, reference.certificate.get());
             reference.catalogHash = Hash(bytes);
             const Catalog catalog(path);
             for (std::size_t index = 0; index < PACKAGE_FILES.size(); ++index) {
                 const auto member = OpenFile(directory / PACKAGE_FILES[index]);
-                Require(member.value != INVALID_HANDLE_VALUE, "A required reference file is missing or in use");
+                Require(member.value != INVALID_HANDLE_VALUE, UiText::ReferenceFileMissing);
                 reference.hashes[index] = Hash(ReadOrdinaryFile(member.value, MAX_PACKAGE_FILE_BYTES));
                 catalog.VerifyMember(member.value);
                 if (index == 0 && Inf(directory / INF_NAME).VersionField(L"DriverVer", 2) != PACKAGE_VERSION)
-                    throw std::runtime_error(
-                        "These driver files are from a different release. Run the uninstaller inside its original extracted ZIP.");
+                    throw UiText::Error(UiText::ReferenceVersionMismatch);
             }
             return reference;
         }
 
         void AssertHash(const Fs::path& path, std::string_view hash) {
             if (Hash(ReadOrdinaryFile(path)) != hash)
-                throw std::runtime_error(
-                    "A file differs from this build. Use the original extracted ZIP for the installed build or follow the manual removal guide.");
+                throw UiText::Error(UiText::ReferenceFileMismatch);
         }
 
         struct Locations {
@@ -193,10 +188,10 @@ namespace Lj1005::Uninstall {
             Locations() {
                 wchar_t path[MAX_PATH]{};
                 auto length = GetSystemDirectoryW(path, ARRAYSIZE(path));
-                Require(length && length < ARRAYSIZE(path), "Could not locate the system directory");
+                Require(length && length < ARRAYSIZE(path), UiText::SystemDirectory);
                 system = path;
                 length = GetSystemWindowsDirectoryW(path, ARRAYSIZE(path));
-                Require(length && length < ARRAYSIZE(path), "Could not locate the Windows directory");
+                Require(length && length < ARRAYSIZE(path), UiText::WindowsDirectory);
                 inf = Fs::path(path) / L"INF";
                 repository = system / L"DriverStore" / L"FileRepository";
             }
@@ -212,10 +207,10 @@ namespace Lj1005::Uninstall {
             wchar_t path[MAX_PATH]{};
             Require(
                 SetupGetInfDriverStoreLocationW(published.c_str(), nullptr, nullptr, path, ARRAYSIZE(path), nullptr),
-                "Could not resolve a published Driver Store package");
+                UiText::PublishedPackageResolve);
             const Fs::path store = Fs::path(path).lexically_normal();
             if (!Equal(store.parent_path().parent_path().native(), locations.repository.native()))
-                throw std::runtime_error("The published driver has an unexpected Driver Store location.");
+                throw UiText::Error(UiText::PublishedPackageLocation);
             return store;
         }
 
@@ -232,14 +227,12 @@ namespace Lj1005::Uninstall {
                     std::ranges::find(PROVIDERS, provider) == PROVIDERS.end())
                     continue;
                 if (!result.empty())
-                    throw std::runtime_error("Multiple Benteveo packages are staged. Use the manual removal guide.");
+                    throw UiText::Error(UiText::MultiplePackages);
                 if (!Equal(provider, PROVIDERS.front()) || !Equal(inf.VersionField(L"Class", 1), L"Printer") ||
                     !Equal(store.filename().native(), INF_NAME))
-                    throw std::runtime_error(
-                        "An unrecognized Benteveo package is staged. Use the manual removal guide.");
+                    throw UiText::Error(UiText::UnknownPackage);
                 if (inf.VersionField(L"DriverVer", 2) != PACKAGE_VERSION)
-                    throw std::runtime_error(
-                        "Windows has a different Benteveo release installed. Use the uninstaller from that release's ZIP or follow the manual removal guide.");
+                    throw UiText::Error(UiText::InstalledVersionMismatch);
                 AssertHash(entry.path(), reference.hashes.front());
                 AssertHash(store.parent_path() / CATALOG, reference.catalogHash);
                 for (std::size_t index = 0; index < PACKAGE_FILES.size(); ++index)
@@ -257,9 +250,9 @@ namespace Lj1005::Uninstall {
             if (enumerate(nullptr, 0, &bytes, &count))
                 return;
             if (GetLastError() != ERROR_INSUFFICIENT_BUFFER)
-                WindowsError("Could not enumerate Windows printing components");
+                WindowsError(UiText::EnumComponents);
             Bytes buffer(bytes);
-            Require(enumerate(buffer.data(), bytes, &bytes, &count), "Could not enumerate Windows printing components");
+            Require(enumerate(buffer.data(), bytes, &bytes, &count), UiText::EnumComponents);
             const auto* entries = reinterpret_cast<const Info*>(buffer.data());
             for (DWORD index = 0; index < count; ++index)
                 inspect(entries[index]);
@@ -292,23 +285,22 @@ namespace Lj1005::Uninstall {
                     if (state.driver || store.empty() || !Equal(driver.pName, MODEL) ||
                         !Equal(driver.pEnvironment, ENVIRONMENT) || !Equal(driver.pMonitorName, MONITOR) ||
                         !Equal(driver.pszInfPath, store.native()))
-                        throw std::runtime_error(
-                            "A registered driver refers to Benteveo and does not match the reference. Use the manual removal guide.");
+                        throw UiText::Error(UiText::RegisteredDriverMismatch);
                     for (const auto* name : DRIVER_FILES) {
                         Fs::path found;
                         for (const auto& file : files) {
                             if (!Equal(file.filename().native(), name))
                                 continue;
                             if (!found.empty() && !Equal(found.native(), file.native()))
-                                throw std::runtime_error("An installed driver file has multiple locations.");
+                                throw UiText::Error(UiText::DuplicateFile);
                             const auto parent = file.parent_path().lexically_normal();
                             if (!Equal(parent.native(), (locations.system / L"spool\\drivers\\x64\\3").native()) &&
                                 !Equal(parent.native(), store.parent_path().native()))
-                                throw std::runtime_error("An installed driver file has an unexpected location.");
+                                throw UiText::Error(UiText::InstalledFileLocation);
                             found = file;
                         }
                         if (found.empty())
-                            throw std::runtime_error("An installed Benteveo driver file could not be identified.");
+                            throw UiText::Error(UiText::InstalledFileIdentify);
                         const auto index =
                             std::ranges::find(PACKAGE_FILES, std::wstring_view(name)) - PACKAGE_FILES.begin();
                         AssertHash(found, reference.hashes[static_cast<std::size_t>(index)]);
@@ -328,7 +320,7 @@ namespace Lj1005::Uninstall {
                         return;
                     if (!state.driver || !Equal(printer.pDriverName, MODEL) || !printer.pPrinterName ||
                         !printer.pPortName || !(printer.Attributes & PRINTER_ATTRIBUTE_LOCAL))
-                        throw std::runtime_error("A printer queue is outside the verified local driver package.");
+                        throw UiText::Error(UiText::QueueOutsidePackage);
                     state.queues.push_back({printer.pPrinterName, printer.pPortName, printer.cJobs});
                 });
             std::ranges::sort(state.queues, {}, &Queue::name);
@@ -337,7 +329,7 @@ namespace Lj1005::Uninstall {
         bool InspectMonitors() {
             Key monitors;
             CheckStatus(RegOpenKeyExW(HKEY_LOCAL_MACHINE, MONITOR_KEY, 0, KEY_READ, &monitors.value),
-                        "Could not inspect registered print monitors");
+                        UiText::MonitorsInspect);
             bool found = false;
             for (DWORD index = 0;; ++index) {
                 wchar_t name[MAX_PATH]{};
@@ -346,20 +338,19 @@ namespace Lj1005::Uninstall {
                     RegEnumKeyExW(monitors.value, index, name, &length, nullptr, nullptr, nullptr, nullptr);
                 if (status == ERROR_NO_MORE_ITEMS)
                     break;
-                CheckStatus(status, "Could not enumerate registered print monitors");
+                CheckStatus(status, UiText::MonitorsEnumerate);
                 wchar_t driver[MAX_PATH]{};
                 DWORD bytes = sizeof(driver);
                 CheckStatus(RegGetValueW(monitors.value, name, L"Driver", RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, nullptr,
                                          driver, &bytes),
-                            "Could not read a monitor registration");
+                            UiText::MonitorRead);
                 if (Equal(name, MONITOR)) {
                     if (!Equal(driver, MONITOR_DLL))
-                        throw std::runtime_error("The registered Benteveo monitor points to an unexpected file.");
+                        throw UiText::Error(UiText::MonitorUnexpectedFile);
                     found = true;
                 }
                 else if (Equal(Fs::path(driver).filename().native(), MONITOR_DLL))
-                    throw std::runtime_error(
-                        "Another print monitor uses the Benteveo monitor DLL. Use the manual removal guide.");
+                    throw UiText::Error(UiText::MonitorSharedDll);
             }
             return found;
         }
@@ -374,7 +365,7 @@ namespace Lj1005::Uninstall {
                                        name)) {
                 if (!handle && GetLastError() != ERROR_FILE_NOT_FOUND &&
                     GetLastError() != static_cast<DWORD>(CRYPT_E_NOT_FOUND))
-                    WindowsError("Could not open the local machine certificate store");
+                    WindowsError(UiText::MachineStoreOpen);
             }
 
             ~Store() {
@@ -388,11 +379,10 @@ namespace Lj1005::Uninstall {
                 auto* found =
                     CertFindCertificateInStore(handle, X509_ASN_ENCODING, 0, CERT_FIND_EXISTING, certificate, nullptr);
                 if (!found && GetLastError() != static_cast<DWORD>(CRYPT_E_NOT_FOUND))
-                    WindowsError("Could not check the local machine certificate store");
+                    WindowsError(UiText::MachineStoreCheck);
                 Certificate result(found, CertFreeCertificateContext);
                 if (result && Hash({result->pbCertEncoded, result->cbCertEncoded}) != CERTIFICATE_SHA256)
-                    throw std::runtime_error(
-                        "A different certificate has the same issuer and serial number. Tester trust was retained.");
+                    throw UiText::Error(UiText::TrustDuplicate);
                 return result;
             }
         };
@@ -411,7 +401,7 @@ namespace Lj1005::Uninstall {
                 if (attributes == INVALID_FILE_ATTRIBUTES) {
                     if (GetLastError() == ERROR_FILE_NOT_FOUND)
                         continue;
-                    WindowsError("Could not inspect an installed Benteveo file");
+                    WindowsError(UiText::InstalledFileInspect);
                 }
                 AssertHash(path, Equal(name, MONITOR_DLL) ? reference.hashes[1] : FIRMWARE_SHA256);
                 state.files.push_back(path);
@@ -428,16 +418,15 @@ namespace Lj1005::Uninstall {
 
             explicit Privilege(const wchar_t* name) {
                 Require(OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token.value),
-                        "Could not open the administrator token");
+                        UiText::AdminTokenOpen);
                 TOKEN_PRIVILEGES requested{};
                 requested.PrivilegeCount = 1;
                 requested.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
-                Require(LookupPrivilegeValueW(nullptr, name, &requested.Privileges[0].Luid),
-                        "Could not find a Windows privilege");
+                Require(LookupPrivilegeValueW(nullptr, name, &requested.Privileges[0].Luid), UiText::PrivilegeLookup);
                 DWORD length = 0;
                 Require(AdjustTokenPrivileges(token.value, FALSE, &requested, sizeof(previous), &previous, &length),
-                        "Could not enable a Windows privilege");
-                CheckStatus(GetLastError(), "Could not enable a Windows privilege");
+                        UiText::PrivilegeEnable);
+                CheckStatus(GetLastError(), UiText::PrivilegeEnable);
             }
 
             ~Privilege() {
@@ -452,8 +441,7 @@ namespace Lj1005::Uninstall {
                 PRINTER_DEFAULTSW defaults{};
                 // DeletePrinter checks the DELETE right on the opened handle.
                 defaults.DesiredAccess = PRINTER_ACCESS_ADMINISTER | PRINTER_ACCESS_USE | DELETE;
-                Require(OpenPrinterW(const_cast<wchar_t*>(name.c_str()), &handle, &defaults),
-                        "Could not open a confirmed printer queue");
+                Require(OpenPrinterW(const_cast<wchar_t*>(name.c_str()), &handle, &defaults), UiText::QueueOpen);
             }
 
             ~Printer() {
@@ -466,13 +454,11 @@ namespace Lj1005::Uninstall {
             DWORD bytes = 0;
             GetPrinterW(printer.handle, PRINTER_LEVEL, nullptr, 0, &bytes);
             Bytes buffer(bytes);
-            Require(GetPrinterW(printer.handle, PRINTER_LEVEL, buffer.data(), bytes, &bytes),
-                    "Could not recheck a printer queue");
+            Require(GetPrinterW(printer.handle, PRINTER_LEVEL, buffer.data(), bytes, &bytes), UiText::QueueRecheck);
             const auto& info = *reinterpret_cast<const PRINTER_INFO_2W*>(buffer.data());
             if (!Equal(info.pDriverName, MODEL) || !Equal(info.pPortName, confirmed.port) || info.cJobs)
-                throw std::runtime_error(
-                    "A queue changed or received a print job. Close printing apps and review removal again.");
-            Require(DeletePrinter(printer.handle), "Could not remove a verified printer queue");
+                throw UiText::Error(UiText::QueueChanged);
+            Require(DeletePrinter(printer.handle), UiText::QueueRemove);
         }
 
         void RemovePackage(const Locations& locations, const std::wstring& published) {
@@ -482,23 +468,23 @@ namespace Lj1005::Uninstall {
             PROCESS_INFORMATION process{};
             Require(CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
                                    nullptr, locations.system.c_str(), &startup, &process),
-                    "Could not start PnPUtil");
+                    UiText::PnPUtilStart);
             const Handle child{process.hProcess};
             const Handle thread{process.hThread};
-            Require(WaitForSingleObject(child.value, INFINITE) == WAIT_OBJECT_0, "Could not wait for PnPUtil");
+            Require(WaitForSingleObject(child.value, INFINITE) == WAIT_OBJECT_0, UiText::PnPUtilWait);
             DWORD exitCode = 0;
-            Require(GetExitCodeProcess(child.value, &exitCode), "Could not read the PnPUtil result");
-            CheckStatus(exitCode, "PnPUtil could not finish removing the Driver Store package");
+            Require(GetExitCodeProcess(child.value, &exitCode), UiText::PnPUtilResult);
+            CheckStatus(exitCode, UiText::PnPUtilRemove);
         }
 
         void DeleteVerifiedFile(const Fs::path& path, std::string_view hash) {
             const auto file = OpenFile(path, GENERIC_READ | DELETE);
-            Require(file.value != INVALID_HANDLE_VALUE, "Could not open the verified System32 file for deletion");
+            Require(file.value != INVALID_HANDLE_VALUE, UiText::SystemFileOpen);
             if (Hash(ReadOrdinaryFile(file.value, MAX_PACKAGE_FILE_BYTES)) != hash)
-                throw std::runtime_error("The installed file changed during cleanup.");
+                throw UiText::Error(UiText::SystemFileChanged);
             FILE_DISPOSITION_INFO remove{TRUE};
             Require(SetFileInformationByHandle(file.value, FileDispositionInfo, &remove, sizeof(remove)),
-                    "Could not delete the verified System32 file");
+                    UiText::SystemFileDelete);
         }
 
         void RemoveFile(const Fs::path& path, std::string_view hash) {
@@ -519,42 +505,40 @@ namespace Lj1005::Uninstall {
             CheckStatus(GetNamedSecurityInfoW(mutablePath.data(), SE_FILE_OBJECT,
                                               OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &owner, nullptr,
                                               &acl, nullptr, &descriptor),
-                        "Could not save the verified file permissions");
+                        UiText::FilePermissionsSave);
             const std::unique_ptr<void, decltype(&LocalFree)> saved(descriptor, LocalFree);
             BYTE administrators[SECURITY_MAX_SID_SIZE]{};
             DWORD sidSize = sizeof(administrators);
             Require(CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, administrators, &sidSize),
-                    "Could not identify local administrators");
+                    UiText::AdministratorLookup);
             EXPLICIT_ACCESSW access{};
             access.grfAccessPermissions = DELETE | GENERIC_READ;
             access.grfAccessMode = GRANT_ACCESS;
             BuildTrusteeWithSidW(&access.Trustee, administrators);
             PACL replacement = nullptr;
-            CheckStatus(SetEntriesInAclW(1, &access, acl, &replacement), "Could not prepare file-specific permissions");
+            CheckStatus(SetEntriesInAclW(1, &access, acl, &replacement), UiText::FilePermissionsPrepare);
             const std::unique_ptr<void, decltype(&LocalFree)> updated(replacement, LocalFree);
             SECURITY_DESCRIPTOR_CONTROL control = 0;
             DWORD revision = 0;
-            Require(GetSecurityDescriptorControl(descriptor, &control, &revision),
-                    "Could not inspect saved permissions");
+            Require(GetSecurityDescriptorControl(descriptor, &control, &revision), UiText::FilePermissionsInspect);
             const auto protection = (control & SE_DACL_PROTECTED) ? PROTECTED_DACL_SECURITY_INFORMATION
                                                                   : UNPROTECTED_DACL_SECURITY_INFORMATION;
             const Privilege restore(SE_RESTORE_NAME);
             CheckStatus(SetNamedSecurityInfoW(mutablePath.data(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
                                               administrators, nullptr, nullptr, nullptr),
-                        "Could not take ownership of the verified file");
+                        UiText::FileOwnership);
             try {
                 CheckStatus(SetNamedSecurityInfoW(mutablePath.data(), SE_FILE_OBJECT,
                                                   DACL_SECURITY_INFORMATION | protection, nullptr, nullptr, replacement,
                                                   nullptr),
-                            "Could not grant file-specific removal access");
+                            UiText::FilePermissionsGrant);
                 DeleteVerifiedFile(path, hash);
             }
             catch (...) {
-                CheckStatus(
-                    SetNamedSecurityInfoW(mutablePath.data(), SE_FILE_OBJECT,
-                                          OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION | protection, owner,
-                                          nullptr, acl, nullptr),
-                    "Removal failed and the original file permissions could not be restored. Use the manual guide");
+                CheckStatus(SetNamedSecurityInfoW(mutablePath.data(), SE_FILE_OBJECT,
+                                                  OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION | protection,
+                                                  owner, nullptr, acl, nullptr),
+                            UiText::FilePermissionsRestore);
                 throw;
             }
         }
@@ -570,12 +554,10 @@ namespace Lj1005::Uninstall {
                         continue;
                     inspected = true;
                     if (CatalogUsesCertificate(ReadOrdinaryFile(file.path()), certificate))
-                        throw std::runtime_error(
-                            "An installed or staged driver package still uses the tester certificate.");
+                        throw UiText::Error(UiText::TrustDependency);
                 }
                 if (!inspected)
-                    throw std::runtime_error(
-                        "A staged driver catalog could not be identified. Tester trust was retained.");
+                    throw UiText::Error(UiText::TrustCatalogUnknown);
             }
         }
     }
@@ -597,48 +579,48 @@ namespace Lj1005::Uninstall {
         const auto reference = ReadReference(package);
         auto current = Inspect(locations, reference);
         if (current != confirmed || current.HasPendingJobs())
-            throw std::runtime_error("The installed components changed. Review the removal again.");
+            throw UiText::Error(UiText::RemovalStateChanged);
 
-        progress(L"Removing the confirmed printer queues...");
+        progress(UiText::RemovingQueues);
         for (const auto& queue : current.queues)
             RemoveQueue(queue);
         current = Inspect(locations, reference);
         if (!current.queues.empty() || current.publishedInf != confirmed.publishedInf)
-            throw std::runtime_error("A printer queue or package changed. Review removal again.");
+            throw UiText::Error(UiText::QueueOrPackageChanged);
         if (current.driver) {
-            progress(L"Removing the printer driver registration...");
+            progress(UiText::RemovingDriver);
             const Privilege loadDriver(SE_LOAD_DRIVER_NAME);
             Require(DeletePrinterDriverExW(nullptr, const_cast<wchar_t*>(ENVIRONMENT), const_cast<wchar_t*>(MODEL),
                                            DPD_DELETE_UNUSED_FILES, 0),
-                    "Could not unregister the printer driver");
+                    UiText::DriverUnregister);
         }
         current = Inspect(locations, reference);
         if (!current.queues.empty() || current.driver || current.publishedInf != confirmed.publishedInf)
-            throw std::runtime_error("A driver dependency remains or the Driver Store package changed.");
+            throw UiText::Error(UiText::DriverDependencyOrPackageChanged);
         if (!current.publishedInf.empty()) {
-            progress(L"Removing the Driver Store package...");
+            progress(UiText::RemovingPackage);
             RemovePackage(locations, current.publishedInf);
         }
         current = Inspect(locations, reference);
         if (!current.queues.empty() || current.driver || !current.publishedInf.empty())
-            throw std::runtime_error("A printer driver dependency remains.");
+            throw UiText::Error(UiText::DriverDependency);
         if (current.monitor) {
-            progress(L"Unregistering the Benteveo firmware monitor...");
+            progress(UiText::RemovingMonitor);
             const Privilege loadDriver(SE_LOAD_DRIVER_NAME);
             Require(DeleteMonitorW(nullptr, const_cast<wchar_t*>(ENVIRONMENT), const_cast<wchar_t*>(MONITOR)),
-                    "Could not unregister the Benteveo firmware monitor");
+                    UiText::MonitorUnregister);
         }
-        progress(L"Removing verified System32 files...");
+        progress(UiText::RemovingFiles);
         for (const auto& path : current.files) {
             const auto remaining = Inspect(locations, reference);
             if (!remaining.queues.empty() || remaining.driver || !remaining.publishedInf.empty() || remaining.monitor)
-                throw std::runtime_error("A printer component still references the files.");
+                throw UiText::Error(UiText::FileDependency);
             if (std::ranges::find(remaining.files, path) != remaining.files.end())
                 RemoveFile(path, Equal(path.filename().native(), MONITOR_DLL) ? reference.hashes[1] : FIRMWARE_SHA256);
         }
         current = Inspect(locations, reference);
         if (current.HasDriverComponents())
-            throw std::runtime_error("Some Benteveo components remain. Review the removal again.");
+            throw UiText::Error(UiText::ComponentsRemain);
         return current;
     }
 
@@ -647,23 +629,21 @@ namespace Lj1005::Uninstall {
         const auto reference = ReadReference(package);
         auto current = Inspect(locations, reference);
         if (current.HasDriverComponents())
-            throw std::runtime_error("Complete driver cleanup before removing tester trust.");
+            throw UiText::Error(UiText::CleanupBeforeTrust);
         if (!current.testerTrust)
             return current;
         AssertNoCertificateDependents(locations, reference.certificate.get());
         for (const auto* name : STORES) {
             const Store store(name, false);
             if (auto found = store.Find(reference.certificate.get())) {
-                Require(CertDeleteCertificateFromStore(found.release()),
-                        "Could not remove the exact tester certificate");
+                Require(CertDeleteCertificateFromStore(found.release()), UiText::CertificateRemove);
                 if (store.Find(reference.certificate.get()))
-                    throw std::runtime_error(
-                        "Tester trust remains in a local computer store. Check whether it is managed by policy.");
+                    throw UiText::Error(UiText::TrustPolicy);
             }
         }
         current = Inspect(locations, reference);
         if (current.testerTrust)
-            throw std::runtime_error("Tester trust remains in a local computer store.");
+            throw UiText::Error(UiText::TrustRemains);
         return current;
     }
 }
