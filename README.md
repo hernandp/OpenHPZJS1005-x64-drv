@@ -44,12 +44,13 @@ Wizard uses its own Windows language setting. This guide and the PowerShell fall
 For an upgrade, [fully uninstall the installed driver](#upgrade-the-driver)
 before installing the new version through Have Disk.
 
-The tester ZIP uses a self-signed certificate. The prerequisite wizard asks for
-your consent before adding tester trust to the local computer.
+The Certum-signed ZIP is the pre-production release package. The self-signed
+ZIP is for testing. Only the self-signed ZIP asks for consent to add Benteveo's
+tester certificate to the local computer.
 
 1. Extract the entire ZIP. Connect the original HP LaserJet 1005 to USB and turn it on.
 2. Run **BenteveoPrerequisites.exe** beside `lj1005.inf` and click **Next** to check the prerequisites.
-3. Follow the prompts to prepare the tester certificate and HP firmware. Note the USB port and INF path on the ready screen.
+3. Follow the prompts to verify the signature and prepare HP firmware. Note the USB port and INF path on the ready screen.
 4. Click **Open Add Printer Wizard** to open the Windows dialog and close the prerequisite wizard, or **Exit** to install later.
 
 ### Continue with Add Printer Wizard
@@ -177,7 +178,26 @@ $candidate = Get-Content -LiteralPath artifacts/candidate-path.txt
     -FirmwarePath 'C:\private\sihp1005.img'
 ```
 
-The second script signs and verifies the mini ZIP and prints its location under `artifacts/mini-*/`. From 0.5.0 onward, the directory contains `Benteveo-HPLJ1005-x64-<version>-self-signed.zip`, `Benteveo-HPLJ1005-x64-<version>-source.zip`, and `SHA256SUMS.txt`. Firmware is used locally to generate the catalog and is omitted from the ZIP. This process produces a self-signed tester package. [Packaging and installation guide](docs/MINI_INSTALL.md#build-locally)
+For a Certum release, make the certificate available in the current user's
+Personal store through SimplySign Desktop or the token software. Build a fresh
+candidate pinned to its SHA-256 certificate fingerprint and sign it in Certum mode.
+
+```powershell
+$thumbprint = '<40-character Certum certificate thumbprint>'
+$cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint"
+$signer = $cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
+./scripts/package-candidate.ps1 -CatalogOS '10_GE_X64,10_VB_X64' `
+    -ReleaseSignerSha256 $signer -OutputPathFile artifacts/candidate-path.txt
+$candidate = Get-Content -LiteralPath artifacts/candidate-path.txt
+./scripts/package-mini.ps1 -CandidatePath $candidate -SigningMode Certum `
+    -CertificateThumbprint $thumbprint -FirmwarePath 'C:\private\sihp1005.img'
+```
+
+The signing script writes the driver ZIP, matching source ZIP and
+`SHA256SUMS.txt` under `artifacts/mini-*/`. The driver ZIP ends in
+`-self-signed.zip` or `-certum-signed.zip`, depending on the mode. Firmware
+is used locally to generate the catalog and is omitted from both ZIPs.
+[Packaging and installation guide](docs/MINI_INSTALL.md#build-locally)
 
 ## Driver architecture
 

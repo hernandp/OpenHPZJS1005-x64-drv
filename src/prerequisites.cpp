@@ -169,11 +169,9 @@ namespace Lj1005::Prerequisites {
         }
     }
 
-    std::vector<std::wstring> MissingCertificateStores(const Fs::path& directory) {
-        return MissingStores(VerifyCertificate(directory).get());
-    }
-
     void InstallTesterCertificate(const Fs::path& directory) {
+        if constexpr (!TESTER_PACKAGE)
+            throw UiText::Error(UiText::TesterTrustUnavailable);
         const auto certificate = VerifyCertificate(directory);
         for (const auto& name : MissingStores(certificate.get())) {
             const Store store{
@@ -334,9 +332,17 @@ namespace Lj1005::Prerequisites {
     Status Inspect(const Fs::path& directory) {
         Status status;
         try {
-            status.missingStores = MissingCertificateStores(directory);
-            status.certificate = status.missingStores.empty() ? Check{true, UiText::Text(UiText::TrustPresent)}
-                                                              : Check{false, UiText::Text(UiText::TrustRequired)};
+            if constexpr (TESTER_PACKAGE) {
+                status.missingStores = MissingStores(VerifyCertificate(directory).get());
+                status.certificate = status.missingStores.empty() ? Check{true, UiText::Text(UiText::TrustPresent)}
+                                                                  : Check{false, UiText::Text(UiText::TrustRequired)};
+            }
+            else {
+                if (!Fs::is_regular_file(directory / INF_NAME))
+                    throw UiText::Error(UiText::InfMissing);
+                VerifyReleaseCatalog(directory / CATALOG_NAME);
+                status.certificate = {true, UiText::Text(UiText::ReleaseCatalogVerified)};
+            }
         }
         catch (const std::exception& error) {
             status.certificate.detail = UiText::Describe(error);

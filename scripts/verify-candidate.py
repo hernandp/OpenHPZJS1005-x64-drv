@@ -132,6 +132,12 @@ def verify(candidate, require_clean=False):
     require(binary["README.md"] == source["docs/MINI_INSTALL.md"], "Packaged instructions differ")
     info = json.loads(binary["BUILD-INFO.json"].decode("utf-8-sig"))
     require(info["version"] == version, "Build provenance version mismatch")
+    release_signer = info.get("releaseSignerSha256", "")
+    require(isinstance(release_signer, str) and re.fullmatch(r"(?:[a-f0-9]{64})?", release_signer) is not None,
+            "Invalid release signing fingerprint")
+    if release_signer:
+        for name in ("BenteveoPrerequisites.exe", "BenteveoUninstall.exe"):
+            require(release_signer.encode("ascii") in binary.get(name, b""), f"Release signer not pinned in {name}")
     require(info["sourceArchive"] == sources[0]
             and info["sourceArchiveSha256"] == checksums[sources[0]],
             "Source archive provenance mismatch")

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // See LICENSE in the repository root for license terms.
 #include "uninstall.hpp"
+#include "package_trust.hpp"
 #include "uninstall_wizard.h"
 #include "wizard_style.hpp"
 #include <commctrl.h>
@@ -51,8 +52,9 @@ namespace Lj1005::Uninstall {
                 text += L"\r\n" + file.native();
             if (!state.HasDriverComponents())
                 text += L"\r\n" + UiText::Text(UiText::ComponentsAbsent);
-            text += L"\r\n\r\n" +
-                    UiText::Text(state.testerTrust ? UiText::UninstallTrustPresent : UiText::UninstallTrustAbsent);
+            if constexpr (PackageTrust::TESTER_PACKAGE)
+                text += L"\r\n\r\n" +
+                        UiText::Text(state.testerTrust ? UiText::UninstallTrustPresent : UiText::UninstallTrustAbsent);
             return text;
         }
 

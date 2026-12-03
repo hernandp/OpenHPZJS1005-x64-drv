@@ -16,8 +16,9 @@ digest = candidate.digest
 FIRMWARE_HASH = "638b9ad4a2cf6888208926ef7c7de073da8ba4cded25d31000a585c4526a9ca1"
 PAYLOAD = {"lj1005.inf", "lj1005.gpd", "lj1005.ini", "lj1005render.dll",
            "lj1005monitor.dll", "lj1005.cat", "LICENSE", "THIRD_PARTY.md",
-           "README.md", "BUILD-INFO.json", "TEST-CERTIFICATE.cer"}
+           "README.md", "BUILD-INFO.json"}
 UNINSTALLER = "Uninstall.ps1"
+TEST_CERTIFICATE = "TEST-CERTIFICATE.cer"
 
 
 def compare_pe(original, signed):
@@ -44,7 +45,7 @@ def compare_pe(original, signed):
 def verify(directory, original):
     directory, original = Path(directory), Path(original)
     candidate.verify(original)
-    archives = list(directory.glob("*-self-signed*.zip"))
+    archives = list(directory.glob("*-self-signed*.zip")) + list(directory.glob("*-certum-signed.zip"))
     require(len(archives) == 1, "Expected one mini ZIP")
     files = candidate.read_archive(archives[0], "HPLJ1005-mini")
     baseline = candidate.read_archive(next(original.glob("*-unsigned-candidate.zip")), "HPLJ1005x64")
@@ -52,13 +53,18 @@ def verify(directory, original):
     if "driver/lj1005ui.dll" in baseline:
         plugins += ("lj1005ui.dll",)
     companions = {"BenteveoPrerequisites.exe", "BenteveoUninstall.exe"} & baseline.keys()
+    prior = json.loads(baseline["BUILD-INFO.json"].decode("utf-8-sig"))
+    release_signer = prior.get("releaseSignerSha256", "")
+    release = bool(release_signer)
     expected_payload = PAYLOAD | set(plugins) | companions
+    if not release:
+        expected_payload.add(TEST_CERTIFICATE)
     require(expected_payload <= set(files) <= expected_payload | {UNINSTALLER},
             "Mini payload differs: firmware and unexpected files are forbidden")
     require(all(digest(data) != FIRMWARE_HASH for data in files.values()), "Firmware leaked into ZIP")
     info = json.loads(files["BUILD-INFO.json"].decode("utf-8-sig"))
-    prior = json.loads(baseline["BUILD-INFO.json"].decode("utf-8-sig"))
-    require(info["packageState"] == "mini-self-signed-test-rehearsal", "Wrong package state")
+    state = "mini-certum-signed" if release else "mini-self-signed-test-rehearsal"
+    require(info["packageState"] == state, "Wrong package state")
     require(info["requiredFirmware"] == {
         "file": "sihp1005.img", "bytes": 116892, "sha256": FIRMWARE_HASH,
         "included": False, "installedFile": r"%SystemRoot%\System32\lj1005-firmware.img"
@@ -68,7 +74,14 @@ def verify(directory, original):
         if key != "packageState":
             require(info[key] == prior[key], "Changed provenance: " + key)
     version = info["version"]
-    if tuple(map(int, version.split("."))) >= (0, 5, 0):
+    if release:
+        require(archives[0].name == f"Benteveo-HPLJ1005-x64-{version}-certum-signed.zip",
+                "Archive/version mismatch")
+        require(info["signing"]["certificateFileSha256"] == release_signer, "Release signer mismatch")
+        require(info["signing"]["timestamped"] is True
+                and info["signing"]["windowsTrustAndCatalogMembershipRehearsed"] is True,
+                "Release signature checks are missing")
+    elif tuple(map(int, version.split("."))) >= (0, 5, 0):
         require(archives[0].name == f"Benteveo-HPLJ1005-x64-{version}-self-signed.zip",
                 "Archive/version mismatch")
     else:
@@ -82,10 +95,11 @@ def verify(directory, original):
         compare_pe(baseline[companion], files[companion])
     for name in ("LICENSE", "THIRD_PARTY.md", "README.md"):
         require(files[name] == baseline[name], "Changed packaged file: " + name)
-    require(hashlib.sha1(files["TEST-CERTIFICATE.cer"]).hexdigest().upper() ==
-            info["signing"]["thumbprintSha1"], "Certificate thumbprint mismatch")
-    require(digest(files["TEST-CERTIFICATE.cer"]) == info["signing"]["certificateFileSha256"],
-            "Certificate SHA-256 mismatch")
+    if not release:
+        require(hashlib.sha1(files[TEST_CERTIFICATE]).hexdigest().upper() ==
+                info["signing"]["thumbprintSha1"], "Certificate thumbprint mismatch")
+        require(digest(files[TEST_CERTIFICATE]) == info["signing"]["certificateFileSha256"],
+                "Certificate SHA-256 mismatch")
     checksums = {}
     for line in (directory / "SHA256SUMS.txt").read_text(encoding="utf-8-sig").splitlines():
         checksum, name = line.split("  ")
@@ -100,7 +114,7 @@ def verify(directory, original):
     require(files["README.md"] == source["docs/MINI_INSTALL.md"], "Guide differs from source")
     uninstaller = source.get(f"scripts/{UNINSTALLER}")
     require(files.get(UNINSTALLER) == uninstaller, f"{UNINSTALLER} differs from source")
-    if uninstaller is not None:
+    if uninstaller is not None and not release:
         require(info["signing"]["thumbprintSha1"].encode() in uninstaller
                 and info["signing"]["certificateFileSha256"].upper().encode() in uninstaller,
                 f"{UNINSTALLER} does not pin the bundled certificate")

@@ -87,3 +87,4 @@ BENTEVEO_STRING(FirmwareVerified, 1281, L"The original sihp1005.img is verified.
 BENTEVEO_STRING(FirmwareMissing, 1282, L"sihp1005.img is missing.", L"Falta sihp1005.img.", L"缺少 sihp1005.img。")
 BENTEVEO_STRING(FirmwareInvalid, 1283, L"Cannot verify sihp1005.img. Move it aside before replacing it.", L"No se pudo verificar sihp1005.img. Mueve el archivo a otra carpeta antes de reemplazarlo.", L"无法验证 sihp1005.img。请先将原文件移到其他位置，再进行替换。")
 BENTEVEO_STRING(UseDetectedPort, 1284, L"Select {1} in Have Disk.", L"Selecciona {1} al instalar desde disco.", L"从磁盘安装时请选择 {1}。")
+BENTEVEO_STRING(ReleaseCatalogVerified, 1285, L"Windows verified the release catalog signature.", L"Windows verificó la firma del catálogo de esta versión.", L"Windows 已验证发行版目录文件的签名。")

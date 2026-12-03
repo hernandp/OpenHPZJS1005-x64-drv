@@ -3,6 +3,8 @@
 #include "lj1005/ui_text.hpp"
 #include "package_trust.hpp"
 #include <bcrypt.h>
+#include <softpub.h>
+#include <wintrust.h>
 #include <array>
 #include <stdexcept>
 #include <system_error>
@@ -113,6 +115,43 @@ namespace Lj1005::PackageTrust {
             CertCreateCertificateContext(X509_ASN_ENCODING, bytes.data(), static_cast<DWORD>(bytes.size())),
             CertFreeCertificateContext);
         Require(certificate != nullptr, UiText::CertificateDecode);
+        return certificate;
+    }
+
+    Certificate VerifyReleaseCatalog(const Fs::path& path) {
+        const CloseHandleGuard handle{CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                                  FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+        Require(handle.handle != INVALID_HANDLE_VALUE, UiText::RequiredFileOpen);
+        const auto bytes = ReadOrdinaryFile(handle.handle, MAX_PACKAGE_FILE_BYTES);
+        Require(SetFilePointerEx(handle.handle, {}, nullptr, FILE_BEGIN), UiText::RequiredFileRead);
+
+        WINTRUST_FILE_INFO file{};
+        file.cbStruct = sizeof(file);
+        file.pcwszFilePath = path.c_str();
+        file.hFile = handle.handle;
+        WINTRUST_DATA trust{};
+        trust.cbStruct = sizeof(trust);
+        trust.dwUIChoice = WTD_UI_NONE;
+        trust.dwUnionChoice = WTD_CHOICE_FILE;
+        trust.pFile = &file;
+        trust.dwStateAction = WTD_STATEACTION_VERIFY;
+        trust.dwProvFlags = WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT;
+        GUID policy = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+        const auto status = WinVerifyTrust(nullptr, &policy, &trust);
+        Certificate certificate(nullptr, CertFreeCertificateContext);
+        if (status == ERROR_SUCCESS) {
+            auto* provider = WTHelperProvDataFromStateData(trust.hWVTStateData);
+            const auto* signer = provider ? WTHelperGetProvSignerFromChain(provider, 0, FALSE, 0) : nullptr;
+            if (signer && signer->csCertChain)
+                certificate.reset(CertDuplicateCertificateContext(signer->pasCertChain[0].pCert));
+        }
+        trust.dwStateAction = WTD_STATEACTION_CLOSE;
+        WinVerifyTrust(nullptr, &policy, &trust);
+        if (status != ERROR_SUCCESS)
+            throw UiText::NativeError(UiText::CatalogSignature, static_cast<DWORD>(status));
+        if (!certificate || Hash({certificate->pbCertEncoded, certificate->cbCertEncoded}) != RELEASE_SIGNER_SHA256)
+            throw UiText::Error(UiText::CatalogSignerMismatch);
+        VerifyCatalog(bytes, certificate.get());
         return certificate;
     }
 

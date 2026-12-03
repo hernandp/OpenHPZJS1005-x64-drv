@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # See LICENSE in the repository root for license terms.
-param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
+param(
+    [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
+    [ValidatePattern('^(?:[A-Fa-f0-9]{64})?$')][string]$ReleaseSignerSha256 = ''
+)
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) {
     throw 'This build requires PowerShell 7 or later. Run: pwsh -NoProfile -File .\scripts\build.ps1 (add -Configuration Debug for a Debug build). Windows PowerShell 5.1 is not supported.'
@@ -33,6 +36,7 @@ function Invoke-BuildTool([string]$Tool, [string[]]$ToolArguments) {
     if ($process.ExitCode) { throw "$Tool failed with exit code $($process.ExitCode)" }
 }
 $generator = if ($vs -match '\\18\\') { 'Visual Studio 18 2026' } else { 'Visual Studio 17 2022' }
-Invoke-BuildTool $cmake @('-S', '.', '-B', 'build', '-G', $generator, '-A', 'x64')
+Invoke-BuildTool $cmake @('-S', '.', '-B', 'build', '-G', $generator, '-A', 'x64',
+    "-DBENTEVEO_RELEASE_SIGNER_SHA256=$ReleaseSignerSha256")
 Invoke-BuildTool $cmake @('--build', 'build', '--config', $Configuration, '--parallel')
 Invoke-BuildTool $ctest @('--test-dir', 'build', '-C', $Configuration, '--output-on-failure')

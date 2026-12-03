@@ -6,7 +6,8 @@ param(
     [string]$WdkRoot = "${env:ProgramFiles(x86)}\Windows Kits\10",
     [string]$WdkVersion = '10.0.26100.0',
     [string]$CatalogOS = '10_GE_X64',
-    [string]$OutputPathFile
+    [string]$OutputPathFile,
+    [ValidatePattern('^(?:[A-Fa-f0-9]{64})?$')][string]$ReleaseSignerSha256 = ''
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -112,7 +113,7 @@ $sourceZip = Join-Path $candidate "$archivePrefix-$version-source.zip"
 Compress-Archive -LiteralPath $source -DestinationPath $sourceZip
 
 # Build exactly the archived source, not binaries from the working checkout.
-& (Join-Path $source 'scripts\build.ps1') -Configuration Release *>&1 |
+& (Join-Path $source 'scripts\build.ps1') -Configuration Release -ReleaseSignerSha256 $ReleaseSignerSha256 *>&1 |
     Tee-Object -FilePath (Join-Path $logs 'build-tests.log') | Out-Host
 $binaryRoot = Join-Path $source 'build\Release'
 foreach ($file in @('lj1005.inf', 'lj1005.gpd', 'lj1005.ini', 'lj1005render.dll', 'lj1005monitor.dll', 'lj1005ui.dll')) {
@@ -154,6 +155,7 @@ $null = Invoke-Check $gpdCheck @('-n', '-x', (Join-Path $payload 'lj1005.gpd')) 
     createdUtc = [DateTime]::UtcNow.ToString('o')
     wdkVersion = $WdkVersion
     catalogOS = $CatalogOS
+    releaseSignerSha256 = $ReleaseSignerSha256.ToLowerInvariant()
     packageState = 'unsigned-engineering-candidate'
     cleanMachineTested = $false
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $bundle 'BUILD-INFO.json') -Encoding utf8

@@ -1,8 +1,9 @@
-# Benteveo Have Disk package — self-signed testing build
+# Benteveo Have Disk package
 
 For the original HP LaserJet 1005 Series on Windows 10 22H2 x64 or Windows 11 x64.
-P1005 and M1005 are different printers. This package uses a self-signed tester
-certificate that you explicitly trust during setup.
+P1005 and M1005 are different printers. The Certum-signed package is for
+pre-production release. The self-signed package is for testing and uses a
+tester certificate that you explicitly trust during setup.
 The earlier Open ZJS package passed wizard installation, file output and manual
 removal/reinstallation in a Windows 11 Pro 25H2 x64 VM on November 10–11, 2026.
 The Benteveo-branded package awaits its own VM installation acceptance. Physical A4 printing has passed on build 26300.9974 for the exact tester ZIP recorded in [test status](TEST_STATUS.md). The signed 0.1.2 USB retry fix also passed a timed interruption and follow-up on that build. Interruptions beyond the 30-second retry window and sleep/wake remain unverified. Selecting Letter with A4 paper loaded produced repeated blank sheets. Physical printing with matching Letter paper remains unverified.
@@ -13,9 +14,11 @@ Use a disposable VM for the initial installation rehearsal.
 1. Extract the whole ZIP. Connect the original HP LaserJet 1005 to an available
    USB port and turn it on.
 2. Open **BenteveoPrerequisites.exe** beside `lj1005.inf` and click **Next** to
-   check tester trust, firmware, and the live USB print port.
-3. Continue if a prerequisite needs attention. Approve tester trust only if
-   you intend to add the listed certificate to the local computer. The wizard
+   check the package signature, firmware, and the live USB print port.
+3. Continue if a prerequisite needs attention. In a self-signed build, approve
+   tester trust only if you intend to add the listed certificate to the local
+   computer. In a Certum-signed build, the wizard checks the release signature
+   through Windows. The wizard
    can download and verify the original HP firmware, or you can select a
    local `sihp1005.img` using **Browse for firmware**. If the printer is missing,
    connect it and retry.
@@ -37,7 +40,7 @@ Follow these steps if you are preparing the package manually.
 3. Check that the image is 116892 bytes and its SHA-256 is:
    `638b9ad4a2cf6888208926ef7c7de073da8ba4cded25d31000a585c4526a9ca1`.
    PowerShell: `Get-FileHash -Algorithm SHA256 .\sihp1005.img`.
-4. For this self-signed tester build, explicitly trust `TEST-CERTIFICATE.cer`
+4. For the self-signed tester build, explicitly trust `TEST-CERTIFICATE.cer`
    in the local computer Trusted Root Certification Authorities and Trusted
    Publishers stores, after verifying its identity against the separately supplied
    release identity. The subject must be `OpenZJS Technical Tester Signing`;
@@ -50,6 +53,10 @@ Follow these steps if you are preparing the package manually.
    Open `certlm.msc` as administrator. In each of the two stores above,
    right-click **Certificates**, choose **All Tasks > Import**, select the
    verified CER and confirm the destination store. Save the thumbprint for cleanup.
+
+   For a Certum-signed release, use Windows to check the signature of
+   `lj1005.cat`. Compare the publisher and signer thumbprint with the release
+   information. Windows may ask you to approve that publisher during Have Disk.
 
 The catalog was generated with this exact firmware image present. Supplying
 the matching file completes the package without changing its signature.
@@ -360,6 +367,8 @@ ready. Keep the old package until the replacement works.
 
 ## Remove tester certificate trust
 
+This step applies to the self-signed package.
+
 For permanent removal, first verify that all packages using this tester identity
 have been removed. For immediate reinstallation using the same signing identity,
 retain trust until testing is finished.
@@ -381,5 +390,12 @@ If FirmwarePath is omitted, the generator prompts for it. Use PowerShell 7.5+, t
 WDK and Python as for the existing package scripts. The supplied image is checked
 before signing, staged only while generating the catalog, and removed before ZIP
 creation, including on catalog failure. The original firmware file is untouched.
-Only the dedicated tester identity is currently supported; public signing remains
-a separate release task. Distribute the matching source ZIP with the binary ZIP.
+For a Certum-signed release, pass the SHA-256 fingerprint of the Certum leaf
+certificate to `package-candidate.ps1 -ReleaseSignerSha256`. Then pass
+`-SigningMode Certum` and that certificate's SHA-1 thumbprint to
+`package-mini.ps1`. The private key stays with the signing provider. The
+release step requires trusted signatures and RFC 3161 timestamps for the
+executables, DLLs and catalog. It also checks catalog membership, including
+the original firmware. Test the exact resulting ZIP through Have Disk and
+uninstall on clean Windows 10 and 11 guests. Distribute the matching source ZIP
+with the binary ZIP.

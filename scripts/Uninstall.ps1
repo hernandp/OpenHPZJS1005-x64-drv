@@ -11,7 +11,7 @@ if ($args.Count -gt 1 -or ($args.Count -eq 1 -and $args[0] -notin '/CHECK', '/RE
 }
 
 $remove = $args.Count -eq 1 -and $args[0] -eq '/REMOVE'
-$packageVersion = '0.5.0.0'
+$packageVersion = '0.9.0.0'
 $model = 'HP Laserjet 1005 (Project Benteveo Driver)'
 $provider = 'Project Benteveo'
 $monitorName = 'HP LaserJet 1005 Firmware Monitor (Project Benteveo)'
@@ -67,12 +67,23 @@ function Get-PackageReference {
     if ($inf -notmatch '(?m)^DriverVer=[^,\r\n]+,([0-9.]+)\s*$' -or $Matches[1] -ne $packageVersion) {
         throw "This script belongs to Benteveo $packageVersion. Run it from its original extracted package."
     }
-    $signers = @(Get-Signers (Join-Path $PSScriptRoot 'lj1005.cat') -VerifySignature)
-    if ($signers.Count -ne 1 -or $signers[0].Thumbprint -ne $thumbprint -or
-        (Get-CertificateHash $signers[0]) -ne $certificateHash) {
-        throw 'The retained catalog does not match the Benteveo tester signing identity.'
+    $catalog = Join-Path $PSScriptRoot 'lj1005.cat'
+    $signers = @(Get-Signers $catalog -VerifySignature)
+    if ($signers.Count -ne 1) { throw 'The retained catalog must have exactly one signer.' }
+    $signerHash = Get-CertificateHash $signers[0]
+    $tester = $signers[0].Thumbprint -eq $thumbprint -and $signerHash -eq $certificateHash
+    if (!$tester) {
+        if ($signers[0].Issuer -notmatch '\bCertum\b') { throw 'The release catalog must use the Certum signing identity.' }
+        $wizard = Get-OrdinaryFile (Join-Path $PSScriptRoot 'BenteveoUninstall.exe')
+        foreach ($path in @($catalog, $wizard.FullName)) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $path
+            if ($signature.Status -ne 'Valid' -or !$signature.SignerCertificate -or
+                !$signature.TimeStamperCertificate -or (Get-CertificateHash $signature.SignerCertificate) -ne $signerHash) {
+                throw 'The retained release catalog and uninstall wizard must have valid, timestamped signatures from the same publisher.'
+            }
+        }
     }
-    [pscustomobject]@{ Version = $packageVersion; Hashes = $hashes; Certificate = $signers[0] }
+    [pscustomobject]@{ Version = $packageVersion; Hashes = $hashes; Certificate = $signers[0]; Tester = $tester }
 }
 
 function Assert-FileHash([string]$Path, [string]$Expected) {
@@ -164,8 +175,8 @@ function Get-RemovalState($Reference) {
         # Once Windows removes the stored package, authenticate the retained DLL
         # itself before using its hash to authorize deletion of a system file.
         $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $PSScriptRoot $monitorFile)
-        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $thumbprint -or
-            (Get-CertificateHash $signature.SignerCertificate) -ne $certificateHash) {
+        if ($signature.Status -ne 'Valid' -or !$signature.SignerCertificate -or
+            (Get-CertificateHash $signature.SignerCertificate) -ne (Get-CertificateHash $Reference.Certificate)) {
             throw 'The retained monitor DLL signature could not be verified. Use the manual removal guide.'
         }
     }
@@ -347,7 +358,7 @@ try {
         throw 'Driver cleanup is incomplete.'
     }
     Write-Host 'Verified that the Benteveo queue, driver, package, monitor and installed files are absent.'
-    Remove-TesterTrust $reference.Certificate
+    if ($reference.Tester) { Remove-TesterTrust $reference.Certificate }
     exit 0
 } catch {
     Write-Host "Uninstall: $($_.Exception.Message)"
