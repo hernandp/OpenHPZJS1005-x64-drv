@@ -156,12 +156,17 @@ namespace Lj1005::Uninstall {
 
         Reference ReadReference(const Fs::path& directory) {
             Reference reference;
-            reference.certificate = ReadTesterCertificate(directory);
             const auto path = directory / CATALOG;
             const auto file = OpenFile(path);
             Require(file.value != INVALID_HANDLE_VALUE, UiText::ReferenceCatalogOpen);
             const auto bytes = ReadOrdinaryFile(file.value, MAX_PACKAGE_FILE_BYTES);
-            VerifyCatalog(bytes, reference.certificate.get());
+            if constexpr (TESTER_PACKAGE) {
+                reference.certificate = ReadTesterCertificate(directory);
+                VerifyCatalog(bytes, reference.certificate.get());
+            }
+            else {
+                reference.certificate = VerifyReleaseCatalog(path);
+            }
             reference.catalogHash = Hash(bytes);
             const Catalog catalog(path);
             for (std::size_t index = 0; index < PACKAGE_FILES.size(); ++index) {
@@ -406,9 +411,10 @@ namespace Lj1005::Uninstall {
                 AssertHash(path, Equal(name, MONITOR_DLL) ? reference.hashes[1] : FIRMWARE_SHA256);
                 state.files.push_back(path);
             }
-            state.testerTrust = std::ranges::any_of(STORES, [&](const auto* name) {
-                return Store(name, true).Find(reference.certificate.get()) != nullptr;
-            });
+            if constexpr (TESTER_PACKAGE)
+                state.testerTrust = std::ranges::any_of(STORES, [&](const auto* name) {
+                    return Store(name, true).Find(reference.certificate.get()) != nullptr;
+                });
             return state;
         }
 
@@ -625,6 +631,8 @@ namespace Lj1005::Uninstall {
     }
 
     State RemoveTrust(const Fs::path& package) {
+        if constexpr (!TESTER_PACKAGE)
+            throw UiText::Error(UiText::TesterTrustUnavailable);
         const Locations locations;
         const auto reference = ReadReference(package);
         auto current = Inspect(locations, reference);

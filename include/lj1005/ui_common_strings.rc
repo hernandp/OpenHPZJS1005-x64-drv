@@ -24,3 +24,4 @@ BENTEVEO_STRING(CertificateMismatch, 1018, L"The tester certificate differs from
 BENTEVEO_STRING(CertificateDecode, 1019, L"Could not decode the tester certificate", L"No se pudo decodificar el certificado de prueba", L"无法解码测试证书")
 BENTEVEO_STRING(CatalogSignerMismatch, 1020, L"The catalog signer differs from the Benteveo signing identity.", L"El firmante del catálogo no coincide con la identidad de firma de Benteveo.", L"目录文件的签名者与 Benteveo 的签名身份不符。")
 BENTEVEO_STRING(CatalogSignature, 1021, L"The driver catalog signature could not be verified", L"No se pudo verificar la firma del catálogo del controlador", L"无法验证驱动程序目录文件的签名")
+BENTEVEO_STRING(TesterTrustUnavailable, 1022, L"Tester certificate maintenance is available only in the self-signed package.", L"Solo el paquete autofirmado permite administrar el certificado de prueba.", L"只有自签名安装包可以管理测试证书。")

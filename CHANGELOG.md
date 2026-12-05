@@ -5,6 +5,12 @@ Versions use `major.minor.release`. Windows driver metadata adds a trailing
 public release dates. Earlier entries summarize changes made while that version
 was current; these were development and tester builds.
 
+## 0.9.0 — 2026-12-03
+
+- Add a Certum signing mode for pre-production releases, with SHA-256 signatures and RFC 3161 timestamps.
+- Verify the release catalog against the expected signer in the prerequisite and uninstall wizards.
+- Retain a separate self-signed testing package and tester certificate workflow.
+
 ## 0.5.0 — 2026-11-29
 
 - Add Spanish and Simplified Chinese to both wizards and the Alignment and About Benteveo tabs.

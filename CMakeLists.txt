@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # See LICENSE in the repository root for license terms.
 cmake_minimum_required(VERSION 3.24)
-project(HPLJ1005x64 VERSION 0.5.0 LANGUAGES C CXX)
+project(HPLJ1005x64 VERSION 0.9.0 LANGUAGES C CXX)
+set(BENTEVEO_RELEASE_SIGNER_SHA256 "" CACHE STRING "SHA-256 of the release signing certificate in DER format")
+string(LENGTH "${BENTEVEO_RELEASE_SIGNER_SHA256}" release_signer_length)
+if(BENTEVEO_RELEASE_SIGNER_SHA256 AND
+   (NOT release_signer_length EQUAL 64 OR NOT BENTEVEO_RELEASE_SIGNER_SHA256 MATCHES "^[0-9A-Fa-f]+$"))
+  message(FATAL_ERROR "Release signer must be a 64-digit SHA-256 certificate fingerprint")
+endif()
+string(TOLOWER "${BENTEVEO_RELEASE_SIGNER_SHA256}" release_signer_sha256)
 set(OPENZJS_VERSION "${PROJECT_VERSION}.0")
 # Windows stores each version component as a 16-bit integer.
 foreach(component IN ITEMS PROJECT_VERSION_MAJOR PROJECT_VERSION_MINOR PROJECT_VERSION_PATCH)
@@ -49,7 +56,7 @@ if(WIN32)
   target_include_directories(BenteveoPrerequisites PRIVATE include .)
   target_compile_definitions(BenteveoPrerequisites PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(BenteveoPrerequisites PRIVATE bcrypt cfgmgr32 comctl32 comdlg32 crypt32
-    gdiplus ole32 setupapi shell32 shlwapi uuid winhttp winspool)
+    gdiplus ole32 setupapi shell32 shlwapi uuid winhttp winspool wintrust)
   add_executable(BenteveoUninstall WIN32 src/uninstall_wizard.cpp src/uninstall_wizard.rc
     src/uninstall_wizard.manifest src/uninstall.cpp src/package_trust.cpp)
   add_windows_version(BenteveoUninstall "Benteveo uninstall wizard" "BenteveoUninstall.exe" VFT_APP)
@@ -58,6 +65,9 @@ if(WIN32)
     BENTEVEO_PACKAGE_VERSION=L\"${OPENZJS_VERSION}\")
   target_link_libraries(BenteveoUninstall PRIVATE advapi32 bcrypt comctl32 crypt32 gdiplus
     ole32 setupapi shlwapi winspool wintrust)
+  foreach(wizard IN ITEMS BenteveoPrerequisites BenteveoUninstall)
+    target_compile_definitions(${wizard} PRIVATE BENTEVEO_RELEASE_SIGNER_SHA256="${release_signer_sha256}")
+  endforeach()
   if(MSVC)
     target_compile_options(BenteveoPrerequisites PRIVATE /W4 /WX /permissive- /EHsc)
     target_compile_options(BenteveoUninstall PRIVATE /W4 /WX /permissive- /EHsc)

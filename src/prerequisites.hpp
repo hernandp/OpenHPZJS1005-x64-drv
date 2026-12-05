@@ -32,7 +32,6 @@ namespace Lj1005::Prerequisites {
     };
 
     Status Inspect(const std::filesystem::path& directory);
-    std::vector<std::wstring> MissingCertificateStores(const std::filesystem::path& directory);
     void InstallTesterCertificate(const std::filesystem::path& directory);
     void SupplyFirmware(const std::filesystem::path& directory, const std::filesystem::path& image);
     void ExtractFirmware(const std::filesystem::path& archive, const std::filesystem::path& directory,

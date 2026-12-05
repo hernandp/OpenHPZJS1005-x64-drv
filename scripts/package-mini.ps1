@@ -5,6 +5,8 @@
 param(
     [Parameter(Mandatory)][string]$CandidatePath,
     [Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$CertificateThumbprint,
+    [ValidateSet('Tester','Certum')][string]$SigningMode = 'Tester',
+    [uri]$TimestampUrl = 'http://time.certum.pl',
     [string]$FirmwarePath,
     [string]$PythonExe = 'python',
     [string]$WdkRoot = "${env:ProgramFiles(x86)}\Windows Kits\10",
@@ -13,6 +15,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$release = $SigningMode -eq 'Certum'
 $project = Split-Path $PSScriptRoot -Parent
 if (!$FirmwarePath) { $FirmwarePath = Read-Host 'Path to your original sihp1005.img (used locally; omitted from ZIP)' }
 $firmware = Get-Item -LiteralPath $FirmwarePath
@@ -26,9 +29,18 @@ $candidate = (Resolve-Path -LiteralPath $CandidatePath).Path
 & $PythonExe (Join-Path $PSScriptRoot 'verify-candidate.py') $candidate
 if ($LASTEXITCODE) { throw 'Unsigned input candidate failed verification.' }
 $cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$CertificateThumbprint"
-if (!$cert.HasPrivateKey -or $cert.Subject -ne 'CN=OpenZJS Technical Tester Signing' -or
-    $cert.Subject -ne $cert.Issuer -or $cert.NotBefore -gt (Get-Date) -or $cert.NotAfter -le (Get-Date)) {
-    throw 'Expected the valid, dedicated self-signed tester identity with its private key.'
+if (!$cert.HasPrivateKey -or $cert.NotBefore -gt (Get-Date) -or $cert.NotAfter -le (Get-Date)) {
+    throw 'The selected certificate must be current and its private key must be available.'
+}
+if ($release) {
+    if ($cert.Subject -eq $cert.Issuer -or $cert.Issuer -notmatch '\bCertum\b') {
+        throw 'Certum mode requires a Certum-issued code-signing certificate.'
+    }
+    if (!$TimestampUrl.IsAbsoluteUri -or $TimestampUrl.Scheme -notin 'http', 'https') {
+        throw 'Certum mode requires an HTTP or HTTPS RFC 3161 timestamp URL.'
+    }
+} elseif ($cert.Subject -ne 'CN=OpenZJS Technical Tester Signing' -or $cert.Subject -ne $cert.Issuer) {
+    throw 'Expected the dedicated self-signed tester identity.'
 }
 $usages = @($cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.37' } |
     ForEach-Object { $_.EnhancedKeyUsages } | ForEach-Object { $_.Value })
@@ -44,6 +56,11 @@ New-Item -ItemType Directory -Path $out | Out-Null
 Expand-Archive -LiteralPath $unsignedZip[0].FullName -DestinationPath $out
 $inputBundle = Join-Path $out 'HPLJ1005x64'
 $info = Get-Content -LiteralPath (Join-Path $inputBundle 'BUILD-INFO.json') -Raw | ConvertFrom-Json -DateKind String
+$signerHash = $cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256).ToLowerInvariant()
+$expectedSigner = if ($release) { $signerHash } else { '' }
+if ($info.releaseSignerSha256 -ne $expectedSigner) {
+    throw 'The unsigned candidate was built for a different signing identity or mode.'
+}
 $bundle = Join-Path $out 'HPLJ1005-mini'
 $logs = Join-Path $out 'validation'
 New-Item -ItemType Directory -Path $bundle, $logs | Out-Null
@@ -59,16 +76,18 @@ foreach ($name in @('lj1005.inf','lj1005.gpd','lj1005.ini') + $plugins) {
 foreach ($name in @('LICENSE','THIRD_PARTY.md','README.md')) {
     Copy-Item -LiteralPath (Join-Path $inputBundle $name) -Destination $bundle
 }
-Export-Certificate -Cert $cert -FilePath (Join-Path $bundle 'TEST-CERTIFICATE.cer') -Type CERT | Out-Null
+if (!$release) {
+    Export-Certificate -Cert $cert -FilePath (Join-Path $bundle 'TEST-CERTIFICATE.cer') -Type CERT | Out-Null
+}
 $infPath = Join-Path $bundle 'lj1005.inf'
 function Run-Tool([string]$Exe, [string[]]$Arguments, [string]$Log) {
     & $Exe @Arguments *> (Join-Path $logs $Log)
     if ($LASTEXITCODE) { throw "$Log failed; see $logs" }
 }
 function Sign-File([string]$Path, [string]$Log) {
-    # No timestamp for this rehearsal build; expiry is explicitly disclosed.
-    Run-Tool $SignTool @('sign', '/s', 'My', '/sha1', $CertificateThumbprint,
-        '/fd', 'SHA256', '/v', $Path) $Log
+    $signArgs = @('sign', '/s', 'My', '/sha1', $CertificateThumbprint, '/fd', 'SHA256', '/v')
+    if ($release) { $signArgs += @('/tr', $TimestampUrl.AbsoluteUri, '/td', 'SHA256') }
+    Run-Tool $SignTool ($signArgs + $Path) $Log
     $signature = Get-AuthenticodeSignature -LiteralPath $Path
     if (!$signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $CertificateThumbprint) {
         throw "Unexpected signer: $Path"
@@ -76,8 +95,12 @@ function Sign-File([string]$Path, [string]$Log) {
     if ($signature.Status -notin @('Valid', 'NotTrusted', 'UnknownError')) {
         throw "Signature creation failed: $Path ($($signature.Status))"
     }
-    # Host trust is deliberately not added. Full Windows trust verification is
-    # a separate gate performed by the user in the disposable VM.
+    if ($release) {
+        if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) {
+            throw "Certum signature or timestamp is not trusted: $Path ($($signature.Status))"
+        }
+        Run-Tool $SignTool @('verify', '/pa', '/all', '/tw', '/v', $Path) "$Log.verify"
+    }
     [ordered]@{ file = [IO.Path]::GetRelativePath($bundle, $Path).Replace('\', '/')
         status = [string]$signature.Status; statusMessage = $signature.StatusMessage
         signerThumbprintSha1 = $signature.SignerCertificate.Thumbprint }
@@ -95,8 +118,8 @@ try {
     Run-Tool (Join-Path $WdkRoot "tools\$($info.wdkVersion)\x64\infverif.exe") @('/v', $infPath) 'infverif.log'
     Run-Tool (Join-Path $WdkRoot "bin\$($info.wdkVersion)\x86\Inf2Cat.exe") `
         @("/driver:$bundle", "/os:$($info.catalogOS)", '/verbose') 'inf2cat.log'
-    Run-Tool $signTool @('sign','/s','My','/sha1',$CertificateThumbprint,'/fd','SHA256',
-        (Join-Path $bundle 'lj1005.cat')) 'catalog-sign.log'
+    $catalog = Join-Path $bundle 'lj1005.cat'
+    $null = Sign-File $catalog 'catalog-sign.log'
     Add-Type -AssemblyName System.Security.Cryptography.Pkcs
     $cms = [Security.Cryptography.Pkcs.SignedCms]::new()
     $cms.Decode([IO.File]::ReadAllBytes((Join-Path $bundle 'lj1005.cat')))
@@ -104,28 +127,32 @@ try {
     if ($cms.SignerInfos.Count -ne 1 -or $cms.SignerInfos[0].Certificate.Thumbprint -ne $CertificateThumbprint) {
         throw 'Unexpected mini catalog signer.'
     }
+    if ($release) {
+        foreach ($name in @('lj1005.inf','lj1005.gpd','lj1005.ini','sihp1005.img') + $plugins) {
+            Run-Tool $SignTool @('verify', '/pa', '/c', $catalog, (Join-Path $bundle $name)) "$name-catalog.log"
+        }
+    }
 } finally {
     # Only this newly created, exact staging file; never delete the supplied image.
     if (Test-Path -LiteralPath $temporaryFirmware) { Remove-Item -LiteralPath $temporaryFirmware -Force }
 }
-$packagedCertificateHash = (Get-FileHash -LiteralPath (Join-Path $bundle 'TEST-CERTIFICATE.cer')).Hash
 $uninstaller = Join-Path $PSScriptRoot 'Uninstall.ps1'
 $uninstallerText = Get-Content -LiteralPath $uninstaller -Raw
-if (!$uninstallerText.Contains($cert.Thumbprint) -or !$uninstallerText.Contains($packagedCertificateHash)) {
+if (!$release -and (!$uninstallerText.Contains($cert.Thumbprint) -or !$uninstallerText.Contains($signerHash.ToUpperInvariant()))) {
     throw 'Uninstall.ps1 must pin the certificate used to sign this package.'
 }
 Copy-Item -LiteralPath $uninstaller -Destination $bundle
-$info.packageState = 'mini-self-signed-test-rehearsal'
+$info.packageState = if ($release) { 'mini-certum-signed' } else { 'mini-self-signed-test-rehearsal' }
 $signing = [ordered]@{
     subject = $cert.Subject
     thumbprintSha1 = $cert.Thumbprint
-    certificateFileSha256 = $packagedCertificateHash.ToLowerInvariant()
+    certificateFileSha256 = $signerHash
     notBeforeUtc = $cert.NotBefore.ToUniversalTime().ToString('o')
     notAfterUtc = $cert.NotAfter.ToUniversalTime().ToString('o')
     fileDigestAlgorithm = 'SHA256'
-    timestamped = $false
+    timestamped = $release
     catalogCmsSignatureVerified = $true
-    windowsTrustAndCatalogMembershipRehearsed = $false
+    windowsTrustAndCatalogMembershipRehearsed = $release
     hostTrustAdded = $false
     vmRehearsal = 'pending'
     publication = 'not-published'
@@ -140,7 +167,7 @@ $entries = Get-ChildItem -LiteralPath $bundle -File | ForEach-Object {
     [ordered]@{ path = $_.Name; bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant() }
 }
 $entries | Sort-Object { $_.path } | ConvertTo-Json | Set-Content (Join-Path $bundle 'SHA256-MANIFEST.json') -Encoding utf8
-$suffix = if ([version]$info.version -ge [version]'0.5.0') { 'self-signed' } else { 'mini-self-signed-test' }
+$suffix = if ($release) { 'certum-signed' } else { 'self-signed' }
 $archive = Join-Path $out "Benteveo-HPLJ1005-x64-$($info.version)-$suffix.zip"
 Compress-Archive -LiteralPath $bundle -DestinationPath $archive
 Copy-Item -LiteralPath $sourceZip[0].FullName -Destination $out
@@ -149,6 +176,6 @@ Get-FileHash -LiteralPath $archive, (Join-Path $out $info.sourceArchive) | ForEa
 } | Set-Content (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
 & $PythonExe (Join-Path $PSScriptRoot 'verify-mini-package.py') $out $candidate
 if ($LASTEXITCODE) { throw 'Mini ZIP verification failed.' }
-Write-Host "Mini tester package: $out"
+Write-Host "Mini package ($SigningMode): $out"
 Write-Host 'Firmware excluded. Fresh-VM wizard acceptance pending. Not published.'
 if ($OutputPathFile) { $out | Set-Content -LiteralPath $OutputPathFile -Encoding utf8 }
