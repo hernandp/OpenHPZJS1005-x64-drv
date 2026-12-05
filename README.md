@@ -33,11 +33,10 @@ It successfully prints text, bitmaps, and multiple-page documents without a hass
 
 ## Interface languages
 
-The 0.5.0 mini ZIP includes English, Spanish, and Simplified Chinese for the prerequisite wizard,
-uninstall wizard, and the **Alignment** and **About Benteveo** tabs. Benteveo uses the first supported
+The driver supports English, Spanish, and Simplified Chinese for the prerequisite wizard, 
+uninstall wizard, and the driver user interface. Benteveo uses the first supported 
 language in your Windows display-language preferences and falls back to English. Reopen the wizard
-or Printing Preferences after changing your Windows display language. The Windows Add Printer
-Wizard uses its own Windows language setting. This guide and the PowerShell fallback are in English.
+or Printing Preferences after changing your Windows display language. 
 
 ## Installation using the Prerequisites Wizard
 
