@@ -73,7 +73,8 @@ foreach ($companion in $companions) {
 foreach ($name in @('lj1005.inf','lj1005.gpd','lj1005.ini') + $plugins) {
     Copy-Item -LiteralPath (Join-Path $inputBundle "driver\$name") -Destination $bundle
 }
-foreach ($name in @('LICENSE','THIRD_PARTY.md','README.md')) {
+$readme = if (Test-Path -LiteralPath (Join-Path $inputBundle 'README.txt')) { 'README.txt' } else { 'README.md' }
+foreach ($name in @('LICENSE','THIRD_PARTY.md',$readme)) {
     Copy-Item -LiteralPath (Join-Path $inputBundle $name) -Destination $bundle
 }
 if (!$release) {

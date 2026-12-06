@@ -80,7 +80,7 @@ $allowedExtensions = @('.cpp', '.hpp', '.c', '.h', '.ps1', '.py', '.cmake', '.md
 foreach ($relative in ($files | Sort-Object -Unique)) {
     if ($relative.Contains('..') -or [IO.Path]::IsPathRooted($relative)) { throw "Invalid source path: $relative" }
     if ($relative.Contains('/') -and [IO.Path]::GetExtension($relative) -notin $allowedExtensions -and
-        $relative -notin @('driver/version.rc.in', 'docs/benteveo-and-hp.png', 'driver/about-logo.jpg',
+        $relative -notin @('driver/version.rc.in', 'docs/benteveo-and-hp.png', 'driver/about-logo.jpg', 'docs/ENDUSER_INSTALL.txt',
             'src/prereq_wizard.manifest', 'src/uninstall_wizard.manifest')) {
         throw "Review unexpected source file before packaging: $relative"
     }
@@ -126,7 +126,7 @@ foreach ($companion in $companions) {
 foreach ($file in @('LICENSE', 'THIRD_PARTY.md')) {
     Copy-Item -LiteralPath (Join-Path $source $file) -Destination $bundle
 }
-Copy-Item -LiteralPath (Join-Path $source 'docs\MINI_INSTALL.md') -Destination (Join-Path $bundle 'README.md')
+Copy-Item -LiteralPath (Join-Path $source 'docs\ENDUSER_INSTALL.txt') -Destination (Join-Path $bundle 'README.txt')
 
 & (Join-Path $source 'scripts\verify-binary-versions.ps1') -PackagePath $bundle -ExpectedVersion "$version.0" |
     ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $logs 'binary-versions.json') -Encoding utf8
