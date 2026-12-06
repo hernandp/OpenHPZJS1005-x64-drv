@@ -4,9 +4,10 @@ For the original HP LaserJet 1005 Series on Windows 10 22H2 x64 or Windows 11 x6
 P1005 and M1005 are different printers. The Certum-signed package is for
 pre-production release. The self-signed package is for testing and uses a
 tester certificate that you explicitly trust during setup.
-The earlier Open ZJS package passed wizard installation, file output and manual
-removal/reinstallation in a Windows 11 Pro 25H2 x64 VM on November 10–11, 2026.
-The Benteveo-branded package awaits its own VM installation acceptance. Physical A4 printing has passed on build 26300.9974 for the exact tester ZIP recorded in [test status](TEST_STATUS.md). The signed 0.1.2 USB retry fix also passed a timed interruption and follow-up on that build. Interruptions beyond the 30-second retry window and sleep/wake remain unverified. Selecting Letter with A4 paper loaded produced repeated blank sheets. Physical printing with matching Letter paper remains unverified.
+Use A4 or US Letter with matching paper in the tray. The signed 0.9.1 candidate
+passed physical and file-output checks for both sizes on Windows 10 22H2 build
+19045.6466 and Windows 11 25H2 build 26200.10066. Earlier A4 physical and USB
+recovery results are recorded by package and Windows build. [Test status](TEST_STATUS.md)
 Use a disposable VM for the initial installation rehearsal.
 
 ## Prepare with the prerequisite wizard
@@ -120,7 +121,7 @@ version, copyright notice, and full GPL license.
 
 - **Missing file or catalog hash error.** Cancel the wizard, extract a fresh ZIP and check the name, size and SHA-256 of the image before retrying.
 - **Signature rejected.** Check the catalog signer, expiry and both local-computer stores against the independently supplied tester identity. Stop if the identity differs.
-- **Repeated blank sheets with Letter selected and A4 loaded.** Cancel the job and check that the queue is empty. Set both the application and printer preferences to A4 before retrying on A4 paper.
+- **Repeated blank sheets.** Stop the printer, cancel the job, and verify that the queue is empty before retrying with matching paper. Version 0.9.1 corrects the Letter raster that caused repeated blank sheets in earlier builds.
 - **Blank sheet or paper stops partway.** Record which sheets actually emerged, the lights and selected USB port. Cancel any remaining job before reloading paper. The earlier four-sheet stoppage was attributed by the maintainer to a paper-loading solenoid problem; a retry passed after hardware repair.
 - **Reporting a problem.** Include the Windows build, package digest, application, paper settings and exact error. Keep firmware, spool data and private documents out of reports.
 

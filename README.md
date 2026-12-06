@@ -8,7 +8,7 @@
 
 A Windows printer driver for the **original HP LaserJet 1005 Series** (USB ID `03f0:1317`). 
 
-⚠️ The supported setup is **Windows 10 22H2 x64 or Windows 11 x64 with one USB printer and A4 paper**.
+⚠️ The supported setup is **Windows 10 22H2 x64 or Windows 11 x64 with one USB printer**. Match the paper setting to the A4 or US Letter stock in the tray. Both sizes passed physical and file-output testing on Windows 10 22H2 and Windows 11 25H2. [Test evidence](docs/TEST_STATUS.md#091-certum-release-candidate--december-6-2026)
 
 ⚠️ The **Laserjet P1005 / M1005** use different drivers.
 
@@ -202,7 +202,7 @@ is used locally to generate the catalog and is omitted from both ZIPs.
 
 Applications → Windows GDI/Unidrv rasterization and halftoning → `lj1005render.dll` → JBIG + ZJS → Windows print spooler → `lj1005monitor.dll` (firmware, synchronization and completion) → inbox USB or local parallel port.
 
-The rendering DLL implements `IPrintOemUni`. A GPD enables full raster delivery; the plug-in assembles a page and uses the same tested encoder as the USB utility. Margins are embedded in the physical-sheet raster; no ZJS offset commands are emitted by the plug-in. Landscape uses Unidrv's `LANDSCAPE_CC270` rotation into portrait device coordinates. Use A4, 600 dpi, monochrome, and simplex for physical printing. Letter rendering works in file captures. A Letter job produced repeated blank sheets with A4 paper loaded. Physical printing with matching Letter paper remains unverified. C++ provides direct Windows printer COM/GDI integration and reuses the existing C JBIG codec. No custom kernel driver is necessary for the verified USB path.
+The rendering DLL implements `IPrintOemUni`. A GPD enables full raster delivery; the plug-in assembles a page and uses the same encoder as the USB utility. A4 carries its margins in a full-sheet raster. Letter uses the original HP driver's 4896 × 6396 printable raster. Landscape uses Unidrv's `LANDSCAPE_CC270` rotation into portrait device coordinates. Both sizes print at 600 dpi, monochrome and simplex. C++ provides direct Windows printer COM/GDI integration and reuses the existing C JBIG codec. No custom kernel driver is necessary for the verified USB path.
 
 ## License
 

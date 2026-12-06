@@ -103,8 +103,66 @@ firmware readiness, setup echo, printer END and completion acknowledgement,
 with no completion failure.
 
 The signed build passed the reproduced Letter-on-A4 case and the A4 control
-on this printer and Windows build. Physical testing with actual US Letter
-stock remains pending.
+on this printer and Windows build.
+
+## Matched US Letter stock comparison — December 6, 2026
+
+The maintainer supplied measurements from the matching-stock comparison of
+the original HP driver on XP and the Certum-signed Benteveo test build on
+Windows 10 22H2 build 19045.6466.
+
+| Measurement | Original HP on XP | Benteveo on Windows 10 |
+| --- | --- | --- |
+| L width | 99.5 mm | 99 mm |
+| L height | 100 mm | 99.5 mm |
+| Corner from left edge | 12.5 mm | 12.5 mm |
+| Corner from top edge | 15 mm | 15 mm |
+
+Both positions matched and each arm differed by 0.5 mm. The Benteveo arms
+were within 1 mm of 100 mm. The guest script verified the signed payload,
+firmware and USB001 queue, reported Letter at 600 dpi with a 4896 × 6396
+printable raster, and submitted one measurement page. The trace confirmed
+firmware readiness, setup echo, printer END and completion acknowledgement,
+with no completion failure. The queue cleared. The matching-stock Letter
+check passed for the tested ZIP, printer and Windows build.
+
+## 0.9.1 Certum release candidate — December 6, 2026
+
+The 0.9.1 candidate was built from `b625821` with the version and
+documentation updates in the working tree. The Certum-signed ZIP has
+SHA-256 `54e1f420cb3b50bf465589ea63b1298a1d73734b764b143fedf2a414def70745`.
+The Release suite, WDK checks, timestamped signatures, Windows catalog
+membership and archive verification passed. A4 portrait and landscape
+outputs matched the earlier Windows 10 captures byte for byte when
+re-encoded from the same rasters.
+
+The maintainer completed Windows 10 22H2 testing on build 19045.6466. The
+console log reports the exact 0.9.1 ZIP digest and verifies the installed
+payload and firmware. All seven file-output streams, including the mixed
+Letter/A4 job and shifted Letter jobs, matched the earlier Windows 10
+Letter test captures byte for byte. All streams validated and decoded to
+the supplied rasters. The Letter shifts remained exact at +2.54 mm
+horizontally and −1.27 mm vertically in both orientations.
+
+The maintainer reported correct physical Letter measurements and a correct
+A4 control print on USB001. Both one-page jobs received printer END and
+completion acknowledgement and cleared the queue. The maintainer reported
+successful removal on the first run of the uninstaller.
+
+The maintainer completed Windows 11 25H2 testing on build 26200.10066. The
+console log reports the same 0.9.1 ZIP digest and verifies the installed
+payload and firmware. All seven streams validated, decoded to the supplied
+rasters and matched the earlier Windows 11 Letter test streams byte for
+byte. Letter alignment, A4 output and mixed Letter/A4 page order matched
+the reference captures.
+
+The maintainer reported correct physical Letter measurements and A4 output
+on USB001. Both one-page jobs received printer END and completion
+acknowledgement, and cleared the queue without a completion failure.
+The maintainer also reported successful removal with the uninstaller.
+
+The signed 0.9.1 candidate passed the planned Windows 10 and Windows 11
+checks for installation, file output, physical Letter and A4, and removal.
 
 ## Benteveo 0.5.0 Windows 11 resources and installation — November 29, 2026
 
