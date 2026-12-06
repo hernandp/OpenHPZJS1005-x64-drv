@@ -183,9 +183,10 @@ int wmain(int argc, wchar_t** argv) {
             device[i].pPublicDM = &publicDm[i];
             GDIINFO info{};
             info.ulLogPixelsX = info.ulLogPixelsY = 600;
-            info.ulHorzRes = i == 1 ? 6826 : 4910;
-            info.ulVertRes = i == 1 ? 4770 : 6410;
-            info.ptlPhysOffset = {95, 95};
+            info.ulHorzRes = i == 1 ? 6826 : 4896;
+            info.ulVertRes = i == 1 ? 4770 : 6396;
+            const auto margin = i == 1 ? 95 : 102;
+            info.ptlPhysOffset = {margin, margin};
             Check(render->EnablePDEV(&device[i], nullptr, 0, nullptr, sizeof(info), &info, 0, nullptr, nullptr,
                                      &device[i].pdevOEM),
                   "Enable PDEV");
@@ -195,20 +196,20 @@ int wmain(int argc, wchar_t** argv) {
             // DOC_SETUP may be reissued by Unidrv following ResetDC, without EndDoc.
             Check(render->CommandCallback(&device[i], 1, 0, nullptr, &result), "Start/reset document");
             Check(render->CommandCallback(&device[i], 2, 0, nullptr, &result), "Start page");
-            Lj1005::Bytes row(i == 1 ? (4770 + 7) / 8 : (4910 + 7) / 8, 0xff);
+            Lj1005::Bytes row(i == 1 ? (4770 + 7) / 8 : 4896 / 8, 0xff);
             Check(render->FilterGraphics(&device[i], row.data(), static_cast<DWORD>(row.size())), "Raster row");
             Check(render->CommandCallback(&device[i], 3, 0, nullptr, &result), "End page");
         }
         INT result = 0;
         Check(render->CommandCallback(&device[2], 4, 0, nullptr, &result), "End document");
         const auto pages = Lj1005::DecodeJob(capture.bytes);
-        if (pages.size() != 3 || pages[0].width != 5100 || pages[1].width != 4960 || pages[1].height != 7016 ||
-            pages[2].width != 5100)
+        if (pages.size() != 3 || pages[0].width != 4896 || pages[0].height != 6396 || pages[1].width != 4960 ||
+            pages[1].height != 7016 || pages[2].width != 4896 || pages[2].height != 6396)
             throw std::runtime_error("Paper reset damaged document geometry");
         auto expected = Lj1005::BeginDocument();
-        const int startX[] = {95, 125, 0};
-        const int endX[] = {5005, 4895, 4885};
-        const int y[] = {95, 155, 155};
+        const int startX[] = {0, 125, 0};
+        const int endX[] = {4896, 4895, 4776};
+        const int y[] = {0, 155, 60};
         for (std::size_t i = 0; i < pages.size(); ++i) {
             Lj1005::PageOptions options;
             options.paper = i == 1 ? 9 : 1;

@@ -15,8 +15,9 @@ PAYLOAD = {
     "driver/lj1005.inf",
     "driver/lj1005.gpd", "driver/lj1005.ini",
     "driver/lj1005render.dll", "driver/lj1005monitor.dll",
-    "LICENSE", "THIRD_PARTY.md", "README.md", "BUILD-INFO.json",
+    "LICENSE", "THIRD_PARTY.md", "BUILD-INFO.json",
 }
+GUIDE_FILES = {"README.txt": "docs/ENDUSER_INSTALL.txt", "README.md": "docs/MINI_INSTALL.md"}
 SOURCE_ROOT_FILES = {
     "CMakeLists.txt", "LICENSE", "README.md", "CHANGELOG.md", "THIRD_PARTY.md",
     ".gitignore", ".gitattributes", ".clang-format",
@@ -101,7 +102,8 @@ def verify(candidate, require_clean=False):
     binary = read_archive(candidate / binaries[0], "HPLJ1005x64")
     ini = source["driver/lj1005.ini"].decode("utf-8-sig")
     has_ui = re.search(r"(?im)^OEMConfigFile1=lj1005ui\.dll\s*$", ini) is not None
-    expected_payload = PAYLOAD | ({"driver/lj1005ui.dll"} if has_ui else set())
+    readme = "README.txt" if GUIDE_FILES["README.txt"] in source else "README.md"
+    expected_payload = PAYLOAD | {readme} | ({"driver/lj1005ui.dll"} if has_ui else set())
     if "src/prereq_wizard.cpp" in source:
         expected_payload |= {"BenteveoPrerequisites.exe"}
     if "src/uninstall_wizard.cpp" in source:
@@ -111,7 +113,7 @@ def verify(candidate, require_clean=False):
         path = PurePosixPath(name)
         require(name in SOURCE_ROOT_FILES or name in {
             "driver/version.rc.in", "docs/benteveo-and-hp.png", "driver/about-logo.jpg",
-            "src/prereq_wizard.manifest", "src/uninstall_wizard.manifest",
+            "src/prereq_wizard.manifest", "src/uninstall_wizard.manifest", GUIDE_FILES["README.txt"],
         } or (
             len(path.parts) > 1 and path.parts[0] in SOURCE_DIRS
             and path.suffix in SOURCE_EXTENSIONS
@@ -129,7 +131,7 @@ def verify(candidate, require_clean=False):
                 f"Packaged {name} differs from source")
     for name in ("LICENSE", "THIRD_PARTY.md"):
         require(binary[name] == source[name], f"Packaged {name} differs from source")
-    require(binary["README.md"] == source["docs/MINI_INSTALL.md"], "Packaged instructions differ")
+    require(binary[readme] == source[GUIDE_FILES[readme]], "Packaged instructions differ")
     info = json.loads(binary["BUILD-INFO.json"].decode("utf-8-sig"))
     require(info["version"] == version, "Build provenance version mismatch")
     release_signer = info.get("releaseSignerSha256", "")

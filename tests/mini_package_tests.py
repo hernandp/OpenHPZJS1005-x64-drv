@@ -20,7 +20,8 @@ def test_packages(directory, candidate):
     mini.verify(directory, candidate)
     results = []
     cases = {"firmware-leak": "Mini payload differs", "modified-dll": "Invalid added certificate table",
-             "altered-inf": "Changed driver payload", "wrong-firmware-hash": "Wrong firmware contract"}
+             "altered-inf": "Changed driver payload", "altered-guide": "Changed packaged file",
+             "wrong-firmware-hash": "Wrong firmware contract"}
     for case, expected in cases.items():
         with tempfile.TemporaryDirectory(prefix="negative-test-", dir=directory) as temporary:
             target = Path(temporary)
@@ -36,6 +37,9 @@ def test_packages(directory, candidate):
                 files[prefix + "lj1005render.dll"] += b"tampered"
             elif case == "altered-inf":
                 files[prefix + "lj1005.inf"] += b"\n; changed\n"
+            elif case == "altered-guide":
+                readme = "README.txt" if prefix + "README.txt" in files else "README.md"
+                files[prefix + readme] += b"\nAltered installation guide\n"
             else:
                 info = json.loads(files[prefix + "BUILD-INFO.json"].decode("utf-8-sig"))
                 info["requiredFirmware"]["sha256"] = "0" * 64

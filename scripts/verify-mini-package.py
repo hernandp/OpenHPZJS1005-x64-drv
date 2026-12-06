@@ -16,7 +16,7 @@ digest = candidate.digest
 FIRMWARE_HASH = "638b9ad4a2cf6888208926ef7c7de073da8ba4cded25d31000a585c4526a9ca1"
 PAYLOAD = {"lj1005.inf", "lj1005.gpd", "lj1005.ini", "lj1005render.dll",
            "lj1005monitor.dll", "lj1005.cat", "LICENSE", "THIRD_PARTY.md",
-           "README.md", "BUILD-INFO.json"}
+           "BUILD-INFO.json"}
 UNINSTALLER = "Uninstall.ps1"
 TEST_CERTIFICATE = "TEST-CERTIFICATE.cer"
 
@@ -56,7 +56,8 @@ def verify(directory, original):
     prior = json.loads(baseline["BUILD-INFO.json"].decode("utf-8-sig"))
     release_signer = prior.get("releaseSignerSha256", "")
     release = bool(release_signer)
-    expected_payload = PAYLOAD | set(plugins) | companions
+    readme = "README.txt" if "README.txt" in baseline else "README.md"
+    expected_payload = PAYLOAD | {readme} | set(plugins) | companions
     if not release:
         expected_payload.add(TEST_CERTIFICATE)
     require(expected_payload <= set(files) <= expected_payload | {UNINSTALLER},
@@ -93,7 +94,7 @@ def verify(directory, original):
         compare_pe(baseline["driver/" + name], files[name])
     for companion in companions:
         compare_pe(baseline[companion], files[companion])
-    for name in ("LICENSE", "THIRD_PARTY.md", "README.md"):
+    for name in ("LICENSE", "THIRD_PARTY.md", readme):
         require(files[name] == baseline[name], "Changed packaged file: " + name)
     if not release:
         require(hashlib.sha1(files[TEST_CERTIFICATE]).hexdigest().upper() ==
@@ -111,7 +112,7 @@ def verify(directory, original):
     require({p.name for p in directory.glob("*.zip")} == set(checksums), "Unlisted archive")
     require(digest((directory / info["sourceArchive"]).read_bytes()) == info["sourceArchiveSha256"], "Source mismatch")
     source = candidate.read_archive(directory / info["sourceArchive"], "source")
-    require(files["README.md"] == source["docs/MINI_INSTALL.md"], "Guide differs from source")
+    require(files[readme] == source[candidate.GUIDE_FILES[readme]], "Guide differs from source")
     uninstaller = source.get(f"scripts/{UNINSTALLER}")
     require(files.get(UNINSTALLER) == uninstaller, f"{UNINSTALLER} differs from source")
     if uninstaller is not None and not release:

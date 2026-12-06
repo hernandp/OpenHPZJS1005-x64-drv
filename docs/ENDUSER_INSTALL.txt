@@ -1,0 +1,72 @@
+Project Benteveo
+HP LaserJet 1005 driver for Windows 10 and 11 x64
+Copyright (c) 2026 Hernán Di Pietro and contributors.
+
+Before you start
+----------------
+
+Use this driver with the original HP LaserJet 1005 Series on Windows 10 22H2
+x64 or Windows 11 x64. The HP M1005 and P1005 require different drivers.
+Windows protected print mode must be off where that setting is available.
+
+The HP firmware is supplied separately. The prerequisite wizard can download
+and verify it, or you can provide the original sihp1005.img.
+
+The Certum-signed ZIP is the release package. For a self-signed tester ZIP,
+follow the tester certificate instructions in the full installation guide
+linked below.
+
+Installation
+------------
+
+1. Extract the entire ZIP and keep the files together. Connect the printer to
+   USB and turn it on.
+2. Run BenteveoPrerequisites.exe beside lj1005.inf and click Next. Follow the
+   prompts to verify the signature and prepare the firmware. If needed, use
+   Browse for firmware to select your original sihp1005.img.
+3. Note the USB port and INF path shown on the ready screen. Click Open Add
+   Printer Wizard. Choose Add a local printer or network printer with manual
+   settings, then click Next.
+4. Choose Use an existing port, select the exact USB port reported by the
+   prerequisite wizard, and click Next.
+5. Click Have Disk, then Browse. Select lj1005.inf in the extracted folder.
+   Click Open, then OK. Select HP Laserjet 1005 (Project Benteveo Driver) and
+   continue. If Windows asks for publisher approval, compare the publisher
+   with the signer listed in BUILD-INFO.json before approving.
+6. Finish the wizard before printing. Open Printer properties, confirm the
+   USB port on the Ports tab, and enable bidirectional support.
+7. In Advanced > Printing Defaults and in Printing preferences, select A4
+   or US Letter to match the paper in the tray. Windows can select Letter
+   initially. Load one matching sheet and click Print Test Page in Printer
+   properties.
+
+Uninstallation
+--------------
+
+Keep the ZIP for the exact build you installed. Close printing applications
+and finish or cancel pending jobs. Run BenteveoUninstall.exe from the folder
+extracted from that ZIP. Approve the administrator prompt, review the listed
+queues and components, then click Remove. If Windows asks for a restart,
+restart and run the same uninstaller again.
+
+Upgrade
+-------
+
+Record the USB port, printing preferences, and default printer. Fully remove
+the installed build using its matching uninstaller. Then extract the new ZIP,
+follow the installation steps, and restore your preferences.
+
+Paper and printing
+------------------
+
+A4 and US Letter are supported at 600 dpi, monochrome and single-sided.
+EconoMode is unavailable.
+
+Help and license
+----------------
+
+Full installation and troubleshooting guide:
+https://github.com/hernandp/OpenHPZJS1005-x64-drv/blob/main/docs/MINI_INSTALL.md
+
+Licensed under the GNU General Public License, version 2 or later.
+See LICENSE and THIRD_PARTY.md.

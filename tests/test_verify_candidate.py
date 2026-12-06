@@ -24,7 +24,8 @@ class CandidateVerification(unittest.TestCase):
             "CMakeLists.txt": b"project(HPLJ1005x64 VERSION 0.1.1 LANGUAGES C CXX)",
             "driver/lj1005.inf": b"DriverVer=09/27/2026,0.1.1.0\n",
             "driver/lj1005.gpd": b"gpd", "driver/lj1005.ini": b"ini",
-            "docs/MINI_INSTALL.md": b"engineering preview",
+            "docs/ENDUSER_INSTALL.txt": b"end-user installation guide",
+            "docs/MINI_INSTALL.md": b"detailed installation and maintenance guide",
             "CHANGELOG.md": b"# Changelog\n\nDevelopment version history.\n",
             "LICENSE": b"license", "THIRD_PARTY.md": b"third party",
         }
@@ -34,7 +35,7 @@ class CandidateVerification(unittest.TestCase):
         for name in ("driver/lj1005.inf", "driver/lj1005.gpd", "driver/lj1005.ini",
                      "LICENSE", "THIRD_PARTY.md"):
             self.binary[name] = self.source[name]
-        self.binary["README.md"] = self.source["docs/MINI_INSTALL.md"]
+        self.binary["README.txt"] = self.source["docs/ENDUSER_INSTALL.txt"]
         self.info = {
             "version": "0.1.1", "baseCommit": "a" * 40, "workingTreeModified": False,
             "packageState": "unsigned-engineering-candidate", "cleanMachineTested": False,
@@ -111,6 +112,19 @@ class CandidateVerification(unittest.TestCase):
         self.build()
         with self.assertRaisesRegex(ValueError, "INF differs"):
             verifier.verify(self.root)
+
+    def test_packaged_readme_must_match_source_guide(self):
+        self.binary["README.txt"] = self.source["docs/MINI_INSTALL.md"]
+        self.build()
+        with self.assertRaisesRegex(ValueError, "Packaged instructions differ"):
+            verifier.verify(self.root)
+
+    def test_legacy_packaged_readme_is_still_verifiable(self):
+        del self.source["docs/ENDUSER_INSTALL.txt"]
+        del self.binary["README.txt"]
+        self.binary["README.md"] = self.source["docs/MINI_INSTALL.md"]
+        self.build()
+        self.assertEqual(verifier.verify(self.root)["status"], "passed")
 
     def test_provenance_must_identify_source_archive(self):
         self.build(bad_provenance=True)

@@ -1,5 +1,169 @@
 # Test evidence by deployment path
 
+## Original HP driver with Letter selected and A4 loaded — December 5, 2026
+
+The maintainer reported successful physical printing with the original HP
+LaserJet 1005 driver in a Windows XP VM, with US Letter selected and A4 loaded.
+Benteveo previously produced repeated blank sheets under that paper mismatch.
+The saved Benteveo A4 and Letter fixtures each still validate as one sheet and
+match the corresponding foo2zjs fixture byte for byte.
+
+The supplied `letter-winxp.prn` capture, SHA-256
+`9a9501c30738d55f2530159fc58eacb973bcf739a1ab03951fbe300df7bba9ab`,
+decodes to one monochrome page. Both the HP and Benteveo streams specify
+paper code 1, 600 dpi, automatic source 7 and one copy. HP sends a
+4896 × 6396 raster and Benteveo sends 5100 × 6600. Both streams use the same
+JBIG profile. HP also uses fewer document and page items.
+
+Two one-page Benteveo diagnostic jobs used the same mark and Letter page
+settings at those two raster sizes. Both streams validated and decoded back
+to their input rasters. They were submitted as RAW jobs through the same
+Benteveo 0.1.2.0 queue and USB004 on Windows build 26300.9974. The printer was
+power-cycled before each job, and A4 paper was loaded.
+
+| Job | Raster | Maintainer observation | Monitor evidence |
+| --- | --- | --- | --- |
+| 3 | 4896 × 6396 | One printed sheet with the test mark | Printer END, completion acknowledgement, and empty queue |
+| 4 | 5100 × 6600 | Repeated blank sheets until the printer was switched off | Firmware ready and setup echo received. No printer END or completion acknowledgement in the 45-second capture |
+
+The raster dimensions and their matching JBIG dimensions were the only changed
+header fields. This isolates the blank-sheet behavior to the full-size raster
+under the tested Letter-on-A4 mismatch. Physical printing with matching Letter
+paper remains pending.
+
+The original HP driver in the XP guest reports Letter at 600 × 600 dpi with
+a 5100 × 6600 physical page, a 4896 × 6396 printable area and a left/top
+printable origin of 102 × 102 dots. The revised GPD uses those values. The
+renderer emits the printable raster for Letter using that area as its origin.
+The maintainer ran the probe's Letter measurement print on A4. They measured
+the L at 99 mm wide and 100 mm high, with its outside corner 10 mm from the
+left and 15 mm from the top. The arms are within 1 mm of 100 mm. The top
+measurement is consistent with the nominal Letter position of 14.5 mm. The
+left measurement differs by about 4.5 mm. These measurements provide an
+A4 reference for the revised driver's physical comparison. The reported XP
+logical origin remains 102 dots on each axis.
+
+The Certum-signed Letter test ZIP was built from `1024f6d` and the working
+tree on `codex/us-letter-printing`. Its SHA-256 is
+`63bb645ab2768040b2ed550ed99999701dd1786583cf0d824705be481c249542`.
+The Release tests, INF and GPD checks, signature and timestamp checks, and
+package integrity checks passed.
+
+## Windows 11 Letter file-output checks — December 6, 2026
+
+The maintainer supplied zero-shift and shifted captures from the Windows 11 VM
+while testing the signed Letter build. The exact guest build and console
+transcript were not supplied. All seven ZJS jobs passed stream validation and
+decoded byte for byte to the submitted PBMs. A4 portrait and landscape used
+4960 × 7016 rasters. Letter portrait and landscape used 4896 × 6396 rasters.
+The mixed capture contained one document and three pages in Letter, A4
+landscape, Letter order. The zero-shift jobs matched the reference encoder.
+
+The shifted Letter images matched exact translations of their zero-shift
+counterparts with no scaling, clipping or removed marks. The shifts were
+(+60, −30) dots in portrait and (+30, +60) dots in printer coordinates for
+landscape. Both correspond to +2.54 mm horizontally and −1.27 mm vertically
+on the viewed page.
+
+## Windows 10 Letter file-output checks — December 6, 2026
+
+The maintainer supplied the corresponding Windows 10 VM captures from the
+signed Letter test. The exact guest build and console transcript were not
+supplied. All seven jobs passed stream validation and decoded byte for byte
+to their submitted PBMs. The zero-shift streams matched the reference encoder.
+A4 used 4960 × 7016 rasters and Letter used 4896 × 6396 in both orientations.
+The mixed job contained one document in Letter, A4 landscape, Letter order.
+
+The Letter shifts matched exact translations of (+60, −30) dots in portrait
+and (+30, +60) in landscape printer coordinates, with no scaling, clipping or
+lost marks. These are the same shifts as on Windows 11. Each zero-shift
+single-page raster differed between the guests by seven pixels in the test
+label, with identical raster dimensions and mark bounds.
+
+## Signed Letter and A4 physical checks — December 6, 2026
+
+On Windows 10 22H2 build 19045.6466, the guest script verified the installed
+GPD, renderer, UI, monitor, and firmware for the signed Letter test ZIP
+identified above. The dedicated `Benteveo Physical Letter QA` queue used
+USB001, was empty, and reported bidirectional support enabled.
+
+The Letter-on-A4 measurement passed. The signed driver reported 600 × 600 dpi,
+a 5100 × 6600 physical page, a 4896 × 6396 printable area, and origin
+(102, 102). The maintainer measured the printed L at 99 × 100 mm with its
+outside corner 10 mm from the left and 15 mm from the top. All four
+measurements matched the original HP XP print on A4. The queue cleared after
+the one-page job. The trace reported firmware readiness, setup echo, printer
+END and completion acknowledgement, with no completion failure.
+
+The A4 control passed immediately afterward on the same queue. The
+maintainer reported a fully printed and ejected sheet with the borders,
+title, and test bars visible. GDI reported a 4770 × 6826 printable area at
+600 dpi, with origin (95, 95). The queue cleared. The trace reported
+firmware readiness, setup echo, printer END and completion acknowledgement,
+with no completion failure.
+
+The signed build passed the reproduced Letter-on-A4 case and the A4 control
+on this printer and Windows build.
+
+## Matched US Letter stock comparison — December 6, 2026
+
+The maintainer supplied measurements from the matching-stock comparison of
+the original HP driver on XP and the Certum-signed Benteveo test build on
+Windows 10 22H2 build 19045.6466.
+
+| Measurement | Original HP on XP | Benteveo on Windows 10 |
+| --- | --- | --- |
+| L width | 99.5 mm | 99 mm |
+| L height | 100 mm | 99.5 mm |
+| Corner from left edge | 12.5 mm | 12.5 mm |
+| Corner from top edge | 15 mm | 15 mm |
+
+Both positions matched and each arm differed by 0.5 mm. The Benteveo arms
+were within 1 mm of 100 mm. The guest script verified the signed payload,
+firmware and USB001 queue, reported Letter at 600 dpi with a 4896 × 6396
+printable raster, and submitted one measurement page. The trace confirmed
+firmware readiness, setup echo, printer END and completion acknowledgement,
+with no completion failure. The queue cleared. The matching-stock Letter
+check passed for the tested ZIP, printer and Windows build.
+
+## 0.9.1 Certum release candidate — December 6, 2026
+
+The 0.9.1 candidate was built from `b625821` with the version and
+documentation updates in the working tree. The Certum-signed ZIP has
+SHA-256 `54e1f420cb3b50bf465589ea63b1298a1d73734b764b143fedf2a414def70745`.
+The Release suite, WDK checks, timestamped signatures, Windows catalog
+membership and archive verification passed. A4 portrait and landscape
+outputs matched the earlier Windows 10 captures byte for byte when
+re-encoded from the same rasters.
+
+The maintainer completed Windows 10 22H2 testing on build 19045.6466. The
+console log reports the exact 0.9.1 ZIP digest and verifies the installed
+payload and firmware. All seven file-output streams, including the mixed
+Letter/A4 job and shifted Letter jobs, matched the earlier Windows 10
+Letter test captures byte for byte. All streams validated and decoded to
+the supplied rasters. The Letter shifts remained exact at +2.54 mm
+horizontally and −1.27 mm vertically in both orientations.
+
+The maintainer reported correct physical Letter measurements and a correct
+A4 control print on USB001. Both one-page jobs received printer END and
+completion acknowledgement and cleared the queue. The maintainer reported
+successful removal on the first run of the uninstaller.
+
+The maintainer completed Windows 11 25H2 testing on build 26200.10066. The
+console log reports the same 0.9.1 ZIP digest and verifies the installed
+payload and firmware. All seven streams validated, decoded to the supplied
+rasters and matched the earlier Windows 11 Letter test streams byte for
+byte. Letter alignment, A4 output and mixed Letter/A4 page order matched
+the reference captures.
+
+The maintainer reported correct physical Letter measurements and A4 output
+on USB001. Both one-page jobs received printer END and completion
+acknowledgement, and cleared the queue without a completion failure.
+The maintainer also reported successful removal with the uninstaller.
+
+The signed 0.9.1 candidate passed the planned Windows 10 and Windows 11
+checks for installation, file output, physical Letter and A4, and removal.
+
 ## Benteveo 0.5.0 Windows 11 resources and installation — November 29, 2026
 
 The Windows 11 25H2 x64 VMware guest (build 26200.10066) verified the final

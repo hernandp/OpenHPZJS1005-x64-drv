@@ -5,6 +5,11 @@ Versions use `major.minor.release`. Windows driver metadata adds a trailing
 public release dates. Earlier entries summarize changes made while that version
 was current; these were development and tester builds.
 
+## 0.9.1 — 2026-12-06
+
+- Fix repeated blank sheets on US Letter jobs by using the original HP driver's printable area and raster dimensions.
+- Verify Letter alignment and mixed Letter/A4 page order in file captures, plus physical Letter and A4 output on Windows 10 22H2 and Windows 11 25H2.
+
 ## 0.9.0 — 2026-12-03
 
 - Add a Certum signing mode for pre-production releases, with SHA-256 signatures and RFC 3161 timestamps.
