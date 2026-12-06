@@ -31,19 +31,21 @@ namespace {
 int wmain(int argc, wchar_t** argv) {
     if (argc < 3 || argc > 5) {
         std::cerr
-            << "Usage: queue_test printer-name output-file|- [portrait|bold|bold-landscape|bold-multi|landscape|blank|multi|letter|emf-a4|emf-letter|emf-landscape|emf-reset] [input.emf]\n";
+            << "Usage: queue_test printer-name output-file|- [portrait|bold|bold-landscape|bold-multi|landscape|blank|multi|letter|letter-landscape|mixed|emf-a4|emf-letter|emf-landscape|emf-reset] [input.emf]\n";
         return 1;
     }
     const std::wstring scenario = argc >= 4 ? argv[3] : L"portrait";
     const bool emf =
         scenario == L"emf-a4" || scenario == L"emf-letter" || scenario == L"emf-landscape" || scenario == L"emf-reset";
+    const bool mixed = scenario == L"mixed" || scenario == L"emf-reset";
     if ((emf && argc != 5) || (!emf && argc == 5))
         return 1;
     if (!emf && scenario != L"portrait" && scenario != L"bold" && scenario != L"bold-landscape" &&
         scenario != L"bold-multi" && scenario != L"landscape" && scenario != L"blank" && scenario != L"multi" &&
-        scenario != L"letter")
+        scenario != L"letter" && scenario != L"letter-landscape" && !mixed)
         return 1;
-    const bool bold = scenario.starts_with(L"bold"), multi = scenario == L"multi" || scenario == L"bold-multi";
+    const bool bold = scenario.starts_with(L"bold");
+    const bool multi = mixed || scenario == L"multi" || scenario == L"bold-multi";
     HANDLE printer = nullptr;
     if (!OpenPrinterW(argv[1], &printer, nullptr)) {
         std::cerr << "OpenPrinter=" << GetLastError() << '\n';
@@ -62,8 +64,11 @@ int wmain(int argc, wchar_t** argv) {
         return 1;
     }
     dm->dmFields |= DM_PAPERSIZE | DM_ORIENTATION;
-    dm->dmPaperSize = (scenario == L"letter" || scenario == L"emf-letter") ? DMPAPER_LETTER : DMPAPER_A4;
-    dm->dmOrientation = (scenario == L"landscape" || scenario == L"bold-landscape" || scenario == L"emf-landscape")
+    dm->dmPaperSize = (scenario == L"letter" || scenario == L"letter-landscape" || scenario == L"emf-letter" || mixed)
+                          ? DMPAPER_LETTER
+                          : DMPAPER_A4;
+    dm->dmOrientation = (scenario == L"landscape" || scenario == L"bold-landscape" || scenario == L"letter-landscape" ||
+                         scenario == L"emf-landscape")
                             ? DMORIENT_LANDSCAPE
                             : DMORIENT_PORTRAIT;
     if (DocumentPropertiesW(nullptr, printer, argv[1], dm, dm, DM_IN_BUFFER | DM_OUT_BUFFER) != IDOK) {
@@ -80,6 +85,9 @@ int wmain(int argc, wchar_t** argv) {
     try {
         std::cout << "Raster " << GetDeviceCaps(dc, HORZRES) << 'x' << GetDeviceCaps(dc, VERTRES) << ", "
                   << GetDeviceCaps(dc, LOGPIXELSX) << " dpi\n";
+        std::cout << "Physical " << GetDeviceCaps(dc, PHYSICALWIDTH) << 'x' << GetDeviceCaps(dc, PHYSICALHEIGHT)
+                  << ", origin " << GetDeviceCaps(dc, PHYSICALOFFSETX) << ',' << GetDeviceCaps(dc, PHYSICALOFFSETY)
+                  << '\n';
         DOCINFOW doc{};
         doc.cbSize = sizeof(doc);
         doc.lpszDocName = L"Benteveo GDI integration test";
@@ -87,9 +95,9 @@ int wmain(int argc, wchar_t** argv) {
         if (StartDocW(dc, &doc) <= 0)
             throw std::runtime_error("StartDoc failed");
         started = true;
-        const int pages = (multi || scenario == L"emf-reset") ? MULTI_PAGE_COUNT : 1;
+        const int pages = multi ? MULTI_PAGE_COUNT : 1;
         for (int page = 0; page < pages; ++page) {
-            if (scenario == L"emf-reset") {
+            if (mixed) {
                 dm->dmPaperSize = page == BLANK_PAGE_INDEX ? DMPAPER_A4 : DMPAPER_LETTER;
                 dm->dmOrientation = page == BLANK_PAGE_INDEX ? DMORIENT_LANDSCAPE : DMORIENT_PORTRAIT;
                 auto reset = ResetDCW(dc, dm);

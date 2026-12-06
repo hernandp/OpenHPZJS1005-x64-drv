@@ -77,6 +77,8 @@ namespace Lj1005::Protocol {
     inline constexpr std::uint32_t A4_HEIGHT_PIXELS = 7016;
     inline constexpr std::uint32_t LETTER_WIDTH_PIXELS = 5100;
     inline constexpr std::uint32_t LETTER_HEIGHT_PIXELS = 6600;
+    inline constexpr std::uint32_t LETTER_PRINTABLE_WIDTH_PIXELS = 4896;
+    inline constexpr std::uint32_t LETTER_PRINTABLE_HEIGHT_PIXELS = 6396;
     inline constexpr std::size_t MAX_RASTER_BYTES = 32 * 1024 * 1024;
     inline constexpr std::size_t MAX_COMPRESSED_BYTES = 64 * 1024 * 1024;
     inline constexpr std::size_t MAX_JOB_BYTES = 128 * 1024 * 1024;

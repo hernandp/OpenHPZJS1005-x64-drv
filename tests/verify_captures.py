@@ -11,8 +11,8 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--capture-directory", type=Path, default=root / "artifacts")
 parser.add_argument("--prefix", default="full-")
-parser.add_argument("--scenarios", nargs="+", choices=("portrait", "landscape", "blank", "multi", "letter"),
-                    default=("portrait", "landscape", "blank", "multi", "letter"))
+SCENARIOS = ("portrait", "landscape", "blank", "multi", "letter", "letter-landscape")
+parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=SCENARIOS)
 parser.add_argument("--reference", type=Path, default=root / "build/Release/reference_foo2zjs.exe")
 args = parser.parse_args()
 reference = args.reference
@@ -33,8 +33,10 @@ for scenario in args.scenarios:
     pbm = args.capture_directory / f"{args.prefix}{scenario}.pbm"
     images = pages(pbm)
     assert len(images) == (3 if scenario == "multi" else 1)
-    size = (5100, 6600) if scenario == "letter" else (4960, 7016)
-    bounds = (195, 195, size[0] - 195, size[1] - 195)
+    letter = scenario in ("letter", "letter-landscape")
+    size = (4896, 6396) if letter else (4960, 7016)
+    inset = 100 if letter else 195
+    bounds = (inset, inset, size[0] - inset, size[1] - inset)
     for index, image in enumerate(images):
         assert image.size == size
         blank = scenario == "blank" or (scenario == "multi" and index == 1)
@@ -42,7 +44,7 @@ for scenario in args.scenarios:
     if scenario == "multi":
         assert ImageChops.difference(images[0], images[2]).getbbox(), "Page-specific markers were lost"
     expected = subprocess.run([str(reference), "-z0", "-P", "-r600x600",
-                               "-p1" if scenario == "letter" else "-p9", str(pbm)],
+                               "-p1" if letter else "-p9", str(pbm)],
                               capture_output=True, check=True).stdout
     assert expected == pbm.with_suffix(".zjs").read_bytes(), f"Reference differs: {scenario}"
     print(f"{scenario}: geometry, page count, margins and reference bytes passed")

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # See LICENSE in the repository root for license terms.
-"""Check queue_test emf-reset output against foo2zjs for Letter/A4/Letter.
+"""Check queue_test mixed or emf-reset output against foo2zjs for Letter/A4/Letter.
 
 Usage: python tests/verify_reset_capture.py artifacts/venteveos-reset-fixed.zjs
 Requires the optional reference encoder build. No printer access.
@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert [kind for kind, _ in actual].count(2) == 3
     expected = [actual[0]]
     with pbm.open("rb") as source:
-        for index, (paper, dimensions) in enumerate([(1, (5100, 6600)), (9, (4960, 7016)), (1, (5100, 6600))], 1):
+        for index, (paper, dimensions) in enumerate([(1, (4896, 6396)), (9, (4960, 7016)), (1, (4896, 6396))], 1):
             assert source.readline() == b"P4\n"
             width, height = map(int, source.readline().split())
             assert (width, height) == dimensions

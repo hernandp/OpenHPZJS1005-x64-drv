@@ -44,8 +44,9 @@
     {
         *Name: "Letter"
         *PageDimensions: PAIR(5100, 6600)
-        *PrintableArea: PAIR(4910, 6410)
-        *PrintableOrigin: PAIR(95, 95)
+        *% Geometry reported by the original HP Windows XP driver at 600 dpi.
+        *PrintableArea: PAIR(4896, 6396)
+        *PrintableOrigin: PAIR(102, 102)
     }
 }
 *Feature: Resolution

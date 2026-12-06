@@ -142,8 +142,11 @@ namespace {
                     std::swap(d->raster.width, d->raster.height);
                 d->options.paper = dev->pPublicDM->dmPaperSize == DMPAPER_LETTER ? Lj1005::Protocol::LETTER_PAPER
                                                                                  : Lj1005::Protocol::A4_PAPER;
-                d->originX = static_cast<std::uint32_t>(std::max<LONG>(0, info->ptlPhysOffset.x));
-                d->originY = static_cast<std::uint32_t>(std::max<LONG>(0, info->ptlPhysOffset.y));
+                // Letter is positioned by the printer. A4 carries its physical margins in the raster.
+                if (d->options.paper != Lj1005::Protocol::LETTER_PAPER) {
+                    d->originX = static_cast<std::uint32_t>(std::max<LONG>(0, info->ptlPhysOffset.x));
+                    d->originY = static_cast<std::uint32_t>(std::max<LONG>(0, info->ptlPhysOffset.y));
+                }
                 // MaxCopies=1: Unidrv performs copy expansion, keeping document ordering consistent.
                 *out = static_cast<PDEVOEM>(d.release());
                 return S_OK;
@@ -219,14 +222,11 @@ namespace {
                         d.failed = true;
                         return E_FAIL;
                     }
-                    // Send the full physical sheet, as on the hardware-verified diagnostic path.
-                    // Preserve Unidrv margins in pixels instead of emitting device offset commands.
+                    const bool letter = d.options.paper == Lj1005::Protocol::LETTER_PAPER;
                     auto sheet = Lj1005::PlaceOnSheet(
                         d.raster,
-                        d.options.paper == Lj1005::Protocol::LETTER_PAPER ? Lj1005::Protocol::LETTER_WIDTH_PIXELS
-                                                                          : Lj1005::Protocol::A4_WIDTH_PIXELS,
-                        d.options.paper == Lj1005::Protocol::LETTER_PAPER ? Lj1005::Protocol::LETTER_HEIGHT_PIXELS
-                                                                          : Lj1005::Protocol::A4_HEIGHT_PIXELS,
+                        letter ? Lj1005::Protocol::LETTER_PRINTABLE_WIDTH_PIXELS : Lj1005::Protocol::A4_WIDTH_PIXELS,
+                        letter ? Lj1005::Protocol::LETTER_PRINTABLE_HEIGHT_PIXELS : Lj1005::Protocol::A4_HEIGHT_PIXELS,
                         d.originX, d.originY, d.shift.x, d.shift.y);
                     hr = Spool(dev, Lj1005::EncodePage(sheet, d.options, ++d.page));
                     d.inPage = false;
