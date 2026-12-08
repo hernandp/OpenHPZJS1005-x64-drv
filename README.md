@@ -8,7 +8,7 @@
 
 A Windows printer driver for the **original HP LaserJet 1005 Series** (USB ID `03f0:1317`). 
 
-⚠️ The supported setup is **Windows 10 22H2 x64 or Windows 11 x64 with one USB printer**. Match the paper setting to the A4 or US Letter stock in the tray. Both sizes passed physical and file-output testing on Windows 10 22H2 and Windows 11 25H2. [Test evidence](docs/TEST_STATUS.md#091-certum-release-candidate--december-6-2026)
+⚠️ The supported setup is **Windows 10 22H2 x64 or Windows 11 x64 with one USB printer**. 
 
 ⚠️ The **Laserjet P1005 / M1005** use different drivers.
 
