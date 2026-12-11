@@ -166,7 +166,7 @@ captures before and after the job were byte-for-byte identical to the saved
 the `FILE:` queue was empty. All four retry streams passed `lj1005 validate`.
 The retry archive `Win19045-Quality-Preferences-8615f447.zip` has SHA-256
 `0c3f4a09715cb4311a14656bebf2823d207236468d7be0dbeceaa92d95b26a3`.
-Physical quality tests remain pending for this package.
+Physical quality testing is recorded below.
 
 ### December 11, 2026 Windows 11 QA setup
 
@@ -209,3 +209,81 @@ Both preserved the decoded raster. Lighter halftoning removed 44,312 black
 dots, and the black-text option added 26,371. The QA queue finished empty.
 The evidence archive `Win26200-Quality-Preferences-3cdacccb.zip` has SHA-256
 `5e167b2c52964199f0d7b1db4ea73daabeb648b519d82254e8bdf0446a4c1154`.
+
+### December 11, 2026 physical Quality baseline
+
+The Windows 11 25H2 guest (build 26200.10066) replayed the validated 600 dpi
+A4 baseline through the verified tester package's monitor on USB001. The
+capture had REt on and all other quality options off. Capture SHA-256 was
+`346f501ebf585f4d210c1333dc1db4675cbbe1865b18efc5d3950185cb4cc023`.
+
+The tester observed one fully ejected sheet, correct text and grayscale ramp,
+a 99 mm measurement for the 100 mm ruler, and no warning lights. Job 15's
+monitor trace reported firmware readiness, setup echo, printer end, and a
+completion acknowledgement with no completion failure or unconfirmed status.
+The queue finished empty. The trace archive has SHA-256
+`99bfdad1e3ba2cd705dc5915b708814c2dd91c645c608f6ea7a26feff6e70a94`.
+
+### December 11, 2026 physical A4 at 300 dpi
+
+Job 16 replayed the validated 300 dpi A4 capture through the same USB001 queue.
+Capture SHA-256 was
+`62b5f5092739fbb368d2be7db93a31e997507bf76a72a0e769e1a938ea7629e6`.
+The tester observed one fully ejected sheet with correct output, a 100 mm
+ruler, placement matching the 600 dpi baseline, slightly less sharp text,
+and no warning lights. The trace recorded firmware readiness, setup echo,
+printer end, and completion acknowledgement. The queue finished empty.
+The trace archive has SHA-256
+`424c3a6f9b858d00086ec370ed30bdddee85cd092550b73102c4887135d84030`.
+
+### December 11, 2026 physical EconoMode
+
+Job 17 replayed the 600 dpi A4 EconoMode capture through the same USB001 queue.
+Capture SHA-256 was
+`c2df4a4a8609c55294946d8ff453afebff7ee34ad1e8a4ee4f55b9ad8f997acd`.
+The tester observed that the black shapes and text were lighter than the
+600 dpi baseline. One sheet fully ejected without warning lights. The trace
+recorded printer completion acknowledgement and the queue finished empty.
+The trace archive has SHA-256
+`b3d875e734a0ac655ba74f991d2fe39f5c1cfd1f3c1bfc1c013a06f655ea5e08`.
+
+### December 11, 2026 physical lighter halftoning
+
+Job 18 replayed the 600 dpi A4 lighter-halftoning capture through USB001.
+Capture SHA-256 was
+`7a13fb33133d6d5804b4b9b84b18f08ac2bf8c91c9c6481a487820d77cb6b794`.
+One sheet fully ejected with no warning lights. The monitor trace recorded
+completion acknowledgement and the queue finished empty. The trace archive
+has SHA-256 `bee4e45b1d5e309c6b54b1d80441c8bb6b457724478e979361f62bf4da404acd`.
+
+The tester saw no difference in the printed grayscale ramp or solid black
+shapes. The decoded ramp used 35,414 fewer black dots, with coverage dropping
+from 40.74% to 38.20%. The gray control shape used 7,896 fewer black dots and
+the solid black shape was pixel-identical. Physical output completed normally.
+A visible lightening effect on this fixture remains unconfirmed.
+
+### December 11, 2026 physical REt off
+
+Job 19 replayed the 600 dpi A4 REt-off capture through USB001. The only
+byte difference from the baseline was ZJS item 22 changing from 1 to 0.
+Capture SHA-256 was
+`f7f502397d5246fd9d3af2df46c76382f96d77fdbbd306ad91d314a59aaf3651`.
+The sheet fully ejected without warning lights. The trace recorded completion
+acknowledgement and the queue finished empty. The tester saw no difference
+in the thin diagonals or small text edges. The trace archive has SHA-256
+`f4dd27b21f90098fdd40dc5de050542f2dfd335f3ec539308c379ebfa0f45b07`.
+
+### December 11, 2026 physical black text
+
+Job 20 replayed the 600 dpi A4 black-text capture through USB001. The tester
+observed darker gray and blue glyphs, with the grayscale ramp and shapes
+looking the same as the baseline. One sheet fully ejected without warning
+lights. The trace reported completion acknowledgement and an empty queue.
+Capture SHA-256 was
+`681015514aa2038ef354f8025a8b12852085e35cab258841aee7769904393c85`.
+The trace archive has SHA-256
+`b30fe6d54203c421ea38c742dc051a87297d21ddaf38bf8396416555d93d6256`.
+
+The 300 dpi Letter file capture passed. The physical Letter check remains
+pending because only A4 stock was available. Comparison with physical XP
+reference output also remains pending.
