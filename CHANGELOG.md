@@ -10,11 +10,7 @@ was current; these were development and tester builds.
 - Add a Quality tab with 300 and 600 dpi, EconoMode, lighter image halftoning, REt, and black text. The defaults are 600 dpi with REt enabled.
 - Keep Quality and Advanced resolution settings synchronized. Save printer defaults and support per-job overrides.
 - Use the original HP driver's 300 dpi raster dimensions for A4 and US Letter. Preserve the existing 600 dpi output geometry.
-
-The preceding tester build passed Windows 10 and 11 file-output checks and
-completed all six physical A4 jobs. Physical 300 dpi Letter testing is pending
-until matching paper is available. [Quality test record](docs/QUALITY_REFERENCE.md)
-
+  
 ## 0.9.1 — 2026-12-06
 
 - Fix repeated blank sheets on US Letter jobs by using the original HP driver's printable area and raster dimensions.
