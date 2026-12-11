@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # See LICENSE in the repository root for license terms.
 cmake_minimum_required(VERSION 3.24)
-project(HPLJ1005x64 VERSION 0.9.1 LANGUAGES C CXX)
+project(HPLJ1005x64 VERSION 0.10.0 LANGUAGES C CXX)
 set(BENTEVEO_RELEASE_SIGNER_SHA256 "" CACHE STRING "SHA-256 of the release signing certificate in DER format")
 string(LENGTH "${BENTEVEO_RELEASE_SIGNER_SHA256}" release_signer_length)
 if(BENTEVEO_RELEASE_SIGNER_SHA256 AND
