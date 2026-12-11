@@ -115,7 +115,7 @@ void TestPrintValidation() {
     const std::pair<std::uint32_t, std::uint32_t> badItems[] = {
         {3, 0},   {4, 0},  {4, 1000},         {5, 0},      {6, 0},      {7, 2},     {8, 1200},
         {9, 300}, {12, 0}, {12, 0xffffffffu}, {13, 0},     {16, 2},     {17, 14},   {18, 18},
-        {22, 0},  {23, 1}, {0x8110, 0},       {0x8110, 2}, {0x8113, 1}, {0x8114, 1}};
+        {22, 2},  {23, 2}, {0x8110, 0},       {0x8110, 2}, {0x8113, 1}, {0x8114, 1}};
     for (auto [tag, value] : badItems) {
         auto bad = valid;
         SetItem(bad, 2, tag, value);
@@ -163,6 +163,34 @@ void TestPrintValidation() {
     options.copies = 999;
     const auto copies = ValidatePrintJob(EncodeJob(raster, options));
     Require(copies.sheets == 999, "Copy count summary");
+    PageOptions quality;
+    quality.economode = true;
+    quality.ret = false;
+    auto expectedQuality = valid;
+    SetItem(expectedQuality, 2, 22, 0);
+    SetItem(expectedQuality, 2, 23, 1);
+    const auto qualityJob = EncodeJob(raster, quality);
+    Require(qualityJob == expectedQuality, "EconoMode and REt must only change their ZJS items");
+    ValidatePrintJob(qualityJob);
+    quality.dpi = 300;
+    const auto draft = EncodeJob(raster, quality);
+    SetItem(expectedQuality, 2, 8, 300);
+    SetItem(expectedQuality, 2, 9, 300);
+    Require(draft == expectedQuality, "Both ZJS resolution fields must use the requested DPI");
+    ValidatePrintJob(draft);
+    quality.offsetX = 2368 - raster.width;
+    quality.offsetY = 3409 - raster.height;
+    ValidatePrintJob(EncodeJob(raster, quality));
+    ++quality.offsetX;
+    Rejects([&] { ValidatePrintJob(EncodeJob(raster, quality)); });
+    quality.paper = 1;
+    quality.offsetX = 2432 - raster.width;
+    quality.offsetY = 3198 - raster.height;
+    ValidatePrintJob(EncodeJob(raster, quality));
+    ++quality.offsetY;
+    Rejects([&] { ValidatePrintJob(EncodeJob(raster, quality)); });
+    quality.dpi = 1200;
+    Rejects([&] { EncodeJob(raster, quality); });
     auto multi = BeginDocument();
     auto first = EncodePage(raster, options, 1);
     multi.insert(multi.end(), first.begin(), first.end());

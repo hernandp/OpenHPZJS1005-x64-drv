@@ -202,7 +202,9 @@ is used locally to generate the catalog and is omitted from both ZIPs.
 
 Applications → Windows GDI/Unidrv rasterization and halftoning → `lj1005render.dll` → JBIG + ZJS → Windows print spooler → `lj1005monitor.dll` (firmware, synchronization and completion) → inbox USB or local parallel port.
 
-The rendering DLL implements `IPrintOemUni`. A GPD enables full raster delivery; the plug-in assembles a page and uses the same encoder as the USB utility. A4 carries its margins in a full-sheet raster. Letter uses the original HP driver's 4896 × 6396 printable raster. Landscape uses Unidrv's `LANDSCAPE_CC270` rotation into portrait device coordinates. Both sizes print at 600 dpi, monochrome and simplex. C++ provides direct Windows printer COM/GDI integration and reuses the existing C JBIG codec. No custom kernel driver is necessary for the verified USB path.
+The rendering DLL implements `IPrintOemUni`. A GPD enables full raster delivery; the plug-in assembles a page and uses the same encoder as the USB utility. At the default 600 dpi, A4 carries its margins in a full-sheet raster and Letter uses the original HP driver's 4896 × 6396 printable raster. At 300 dpi, both sizes use the original HP driver's printable raster dimensions. Landscape uses Unidrv's `LANDSCAPE_CC270` rotation into portrait device coordinates. Output is monochrome and simplex. C++ provides direct Windows printer COM/GDI integration and reuses the existing C JBIG codec. No custom kernel driver is necessary for the verified USB path.
+
+The **Quality** tab offers 300 or 600 dpi, EconoMode, lighter halftoning, REt, and black text. The defaults are 600 dpi with REt enabled. Black-text mode applies to text sent as glyphs. Applications that convert text to images or outlines use the graphics path. See the [XP quality reference captures](docs/QUALITY_REFERENCE.md).
 
 ## License
 

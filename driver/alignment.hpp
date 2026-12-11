@@ -31,10 +31,9 @@ namespace Lj1005::Alignment {
         return (numerator + (numerator < 0 ? -denominator / 2 : denominator / 2)) / denominator;
     }
 
-    inline Shift DeviceDots(Shift micrometers, bool landscape) {
-        const auto dots = [](std::int32_t value) {
-            return static_cast<std::int32_t>(
-                RoundRatio(std::int64_t(value) * Protocol::RESOLUTION_DPI, MICROMETERS_PER_INCH));
+    inline Shift DeviceDots(Shift micrometers, bool landscape, std::uint32_t dpi = Protocol::RESOLUTION_DPI) {
+        const auto dots = [dpi](std::int32_t value) {
+            return static_cast<std::int32_t>(RoundRatio(std::int64_t(value) * dpi, MICROMETERS_PER_INCH));
         };
         // LANDSCAPE_CC270 rotates the viewed page clockwise into device coordinates.
         return landscape ? Shift{-dots(micrometers.y), dots(micrometers.x)}

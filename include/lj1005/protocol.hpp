@@ -20,6 +20,9 @@ namespace Lj1005 {
         std::uint32_t copies = 1;
         std::uint32_t source = Protocol::AUTOMATIC_PAPER_SOURCE;
         std::uint32_t offsetX = 0, offsetY = 0;
+        std::uint32_t dpi = Protocol::RESOLUTION_DPI;
+        bool economode = false;
+        bool ret = true;
     };
 
     Raster ReadPBM(std::istream& input);

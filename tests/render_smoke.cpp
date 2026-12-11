@@ -16,6 +16,7 @@
 #include "lj1005/protocol.hpp"
 #include "../driver/alignment_devmode.hpp"
 #include "../driver/alignment_resource.h"
+void CheckNativeResolution();
 
 class Capture final : public IPrintOemDriverUni {
 public:
@@ -86,8 +87,9 @@ void Check(HRESULT hr, const char* name) {
 void CheckAlignment(IPrintOemUni& render, const wchar_t* uiPath) {
     namespace Alignment = Lj1005::Alignment;
     const auto library = LoadLibraryW(uiPath);
-    if (!library || !FindResourceW(library, MAKEINTRESOURCEW(IDD_ALIGNMENT), RT_DIALOG))
-        throw std::runtime_error("Alignment UI or dialog resource missing");
+    if (!library || !FindResourceW(library, MAKEINTRESOURCEW(IDD_ALIGNMENT), RT_DIALOG) ||
+        !FindResourceW(library, MAKEINTRESOURCEW(IDD_QUALITY), RT_DIALOG))
+        throw std::runtime_error("Alignment or Quality dialog resource missing");
     using GetClass = HRESULT(__stdcall*)(REFCLSID, REFIID, void**);
     const auto get = reinterpret_cast<GetClass>(GetProcAddress(library, "DllGetClassObject"));
     if (!get)
@@ -110,14 +112,24 @@ void CheckAlignment(IPrintOemUni& render, const wchar_t* uiPath) {
     if (dm.cbBufSize != sizeof(settings))
         throw std::runtime_error("Unexpected UI DevMode size");
     Check(ui->DevMode(OEMDM_DEFAULT, &dm), "UI DevMode defaults");
-    if (settings.shift.x || settings.shift.y || settings.units != Alignment::Units::millimeters)
-        throw std::runtime_error("Alignment defaults must be zero millimeters");
+    if (settings.shift.x || settings.shift.y || settings.units != Alignment::Units::millimeters ||
+        settings.quality != Alignment::QUALITY_RET)
+        throw std::runtime_error("Incorrect Alignment or Quality defaults");
     settings.shift = {-200000, 2540};
     settings.units = Alignment::Units::inches;
+    settings.quality = Alignment::QUALITY_BLACK_TEXT | Alignment::QUALITY_ECONOMODE;
     dm.pOEMDMIn = &settings;
     Check(render.DevMode(OEMDM_MERGE, &dm), "Renderer merges UI preferences");
-    if (settings.shift.x != -200000 || settings.shift.y != 2540 || settings.units != Alignment::Units::inches)
-        throw std::runtime_error("Alignment preferences lost during merge");
+    if (settings.shift.x != -200000 || settings.shift.y != 2540 || settings.units != Alignment::Units::inches ||
+        settings.quality != (Alignment::QUALITY_BLACK_TEXT | Alignment::QUALITY_ECONOMODE))
+        throw std::runtime_error("Alignment or Quality preferences lost during merge");
+    Alignment::AlignmentDevMode legacy{
+        {sizeof(legacy), Alignment::SIGNATURE, 2}, {1270, -2540}, Alignment::Units::inches};
+    dm.pOEMDMIn = &legacy;
+    Check(render.DevMode(OEMDM_CONVERT, &dm), "Upgrade Alignment-only DevMode");
+    if (settings.shift.x != 1270 || settings.shift.y != -2540 || settings.units != Alignment::Units::inches ||
+        settings.quality != Alignment::QUALITY_RET)
+        throw std::runtime_error("Alignment-only DevMode did not preserve alignment and default Quality");
     OEM_DMEXTRAHEADER old{sizeof(old), settings.header.dwSignature, 1};
     dm.pOEMDMIn = &old;
     Check(render.DevMode(OEMDM_CONVERT, &dm), "Upgrade old DevMode");
@@ -137,6 +149,85 @@ void CheckAlignment(IPrintOemUni& render, const wchar_t* uiPath) {
         Alignment::Parse(L"1.2.3", Alignment::Units::millimeters, L".") ||
         Alignment::DeviceDots({20, 22}, false).x != 0 || Alignment::DeviceDots({20, 22}, false).y != 1)
         throw std::runtime_error("Offset parsing, bounds or dot rounding failed");
+}
+
+namespace {
+    ULONG glyphColor = 0;
+    ULONG opaqueColor = 0;
+
+    BOOL APIENTRY CaptureText(SURFOBJ*, STROBJ*, FONTOBJ*, CLIPOBJ*, RECTL*, RECTL*, BRUSHOBJ* foreground,
+                              BRUSHOBJ* background, POINTL*, MIX) {
+        glyphColor = foreground->iSolidColor;
+        opaqueColor = background->iSolidColor;
+        return TRUE;
+    }
+
+    void CheckDraft(IPrintOemUni& render, const DRVENABLEDATA& hooks, Capture& capture) {
+        namespace Alignment = Lj1005::Alignment;
+        if (hooks.c != 1 || hooks.pdrvfn[0].iFunc != INDEX_DrvTextOut)
+            throw std::runtime_error("Text hook missing");
+        DRVFN originalText{INDEX_DrvTextOut, reinterpret_cast<PFN>(CaptureText)};
+        DRVENABLEDATA original{DDI_DRIVER_VERSION_NT5, 1, &originalText};
+        const auto textOut = reinterpret_cast<PFN_DrvTextOut>(hooks.pdrvfn[0].pfn);
+        capture.bytes.clear();
+        INT result = 0;
+        for (const bool letter : {false, true}) {
+            DEVMODEW publicDm{};
+            publicDm.dmPaperSize = letter ? DMPAPER_LETTER : DMPAPER_A4;
+            publicDm.dmOrientation = letter ? DMORIENT_LANDSCAPE : DMORIENT_PORTRAIT;
+            auto settings = Alignment::DefaultDevMode();
+            if (letter) {
+                settings.quality =
+                    Alignment::QUALITY_BLACK_TEXT | Alignment::QUALITY_LIGHTER_HALFTONE | Alignment::QUALITY_ECONOMODE;
+                settings.shift = {2540, 0};
+            }
+            DEVOBJ dev{};
+            dev.pPublicDM = &publicDm;
+            dev.pOEMDM = &settings;
+            GDIINFO info{};
+            info.ulLogPixelsX = info.ulLogPixelsY = 300;
+            info.ulHorzRes = letter ? 3198 : 2368;
+            info.ulVertRes = letter ? 2432 : 3409;
+            info.ptlPhysOffset = letter ? POINTL{51, 51} : POINTL{48, 48};
+            Check(
+                render.EnablePDEV(&dev, nullptr, 0, nullptr, sizeof(info), &info, 0, nullptr, &original, &dev.pdevOEM),
+                "Enable 300 dpi PDEV");
+            if (info.flHTFlags != (letter ? HT_FLAG_HIGH_INK_ABSORPTION : 0))
+                throw std::runtime_error("Lighter halftoning must only change GDI when selected");
+            SURFOBJ surface{};
+            surface.dhpdev = reinterpret_cast<DHPDEV>(&dev);
+            BRUSHOBJ foreground{1, nullptr, 0};
+            BRUSHOBJ background{1, nullptr, 0};
+            if (!textOut(&surface, nullptr, nullptr, nullptr, nullptr, nullptr, &foreground, &background, nullptr, 0) ||
+                glyphColor != (letter ? 0u : 1u) || foreground.iSolidColor != 1 || opaqueColor != 1)
+                throw std::runtime_error("Black text must only replace the foreground glyph brush when selected");
+            Check(render.CommandCallback(&dev, 1, 0, nullptr, &result), "Start 300 dpi document");
+            Check(render.CommandCallback(&dev, 2, 0, nullptr, &result), "Start 300 dpi page");
+            DWORD destY = 40; // 20 raster rows in 600 dpi master units.
+            Check(render.CommandCallback(&dev, 6, 1, &destY, &result), "Move to 300 dpi row");
+            Lj1005::Bytes row((letter ? 2432 : 2368) / 8, 0);
+            row.front() = 0x80;
+            Check(render.FilterGraphics(&dev, row.data(), static_cast<DWORD>(row.size())), "Feed 300 dpi row");
+            Check(render.CommandCallback(&dev, 3, 0, nullptr, &result), "End 300 dpi page");
+            Check(render.CommandCallback(&dev, 4, 0, nullptr, &result), "End 300 dpi document");
+            Check(render.DisablePDEV(&dev), "Disable 300 dpi PDEV");
+            const auto pages = Lj1005::DecodeJob(capture.bytes);
+            const std::uint32_t width = letter ? 2432 : 2368;
+            const std::uint32_t height = letter ? 3198 : 3409;
+            Lj1005::Raster expected{width, height, Lj1005::Bytes(std::size_t(width / 8) * height, 0)};
+            expected.pixels[std::size_t(width / 8) * (letter ? 50 : 20)] = 0x80;
+            Lj1005::PageOptions options;
+            options.paper = letter ? 1 : 9;
+            options.dpi = 300;
+            options.economode = letter;
+            options.ret = !letter;
+            if (pages.size() != 1 || pages.front().width != width || pages.front().height != height ||
+                capture.bytes != Lj1005::EncodeJob(expected, options))
+                throw std::runtime_error("300 dpi raster geometry, shift or ZJS quality options mismatch");
+            Lj1005::ValidatePrintJob(capture.bytes);
+            capture.bytes.clear();
+        }
+    }
 }
 
 int wmain(int argc, wchar_t** argv) {
@@ -163,8 +254,11 @@ int wmain(int argc, wchar_t** argv) {
             std::cout << "GetInfo(" << mode << ")=" << std::hex << value << '\n';
         }
         CheckAlignment(*render, argv[2]);
+        CheckNativeResolution();
         DRVENABLEDATA enabled{};
-        Check(render->EnableDriver(DDI_DRIVER_VERSION_NT5, sizeof(enabled), &enabled), "EnableDriver");
+        Check(render->EnableDriver(PRINTER_OEMINTF_VERSION, sizeof(enabled), &enabled), "EnableDriver");
+        if (enabled.iDriverVersion != PRINTER_OEMINTF_VERSION)
+            throw std::runtime_error("Unidrv hook table must use the OEM interface version");
         Capture capture;
         Check(render->PublishDriverInterface(&capture), "Publish helper");
         DEVMODEW publicDm[3]{};
@@ -233,6 +327,7 @@ int wmain(int argc, wchar_t** argv) {
             throw std::runtime_error("Second job lost its header");
         for (auto& dev : device)
             Check(render->DisablePDEV(&dev), "Disable PDEV");
+        CheckDraft(*render, enabled, capture);
         render->DisableDriver();
         render->Release();
         FreeLibrary(library);

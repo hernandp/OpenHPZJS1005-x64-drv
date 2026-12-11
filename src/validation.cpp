@@ -94,23 +94,27 @@ namespace Lj1005 {
                 if (std::find(ALLOWED_PAGE_TAGS.begin(), ALLOWED_PAGE_TAGS.end(), tag) == ALLOWED_PAGE_TAGS.end())
                     Invalid("Unsupported ZJS page item");
             }
-            if (chunk.Value(ItemTag::ECONOMY_MODE) != ECONOMY_DISABLED ||
-                chunk.Value(ItemTag::RESOLUTION_ENHANCEMENT) != ENHANCEMENT_ENABLED ||
+            const auto dpi = chunk.Value(ItemTag::RESOLUTION_X);
+            if (chunk.Value(ItemTag::ECONOMY_MODE) > ECONOMY_ENABLED ||
+                chunk.Value(ItemTag::RESOLUTION_ENHANCEMENT) > ENHANCEMENT_ENABLED ||
                 chunk.Value(ItemTag::BITS_PER_PIXEL) != MONOCHROME_BITS_PER_PIXEL ||
                 chunk.Value(ItemTag::CUSTOM_WIDTH) != 0 || chunk.Value(ItemTag::CUSTOM_HEIGHT) != 0 ||
                 chunk.Value(ItemTag::IMAGE_ENTITIES) != MONOCHROME_PLANES ||
-                chunk.Value(ItemTag::RESOLUTION_X) != RESOLUTION_DPI ||
-                chunk.Value(ItemTag::RESOLUTION_Y) != RESOLUTION_DPI ||
+                (dpi != RESOLUTION_DPI && dpi != DRAFT_RESOLUTION_DPI) || chunk.Value(ItemTag::RESOLUTION_Y) != dpi ||
                 chunk.Value(ItemTag::PAPER_SOURCE) != AUTOMATIC_PAPER_SOURCE ||
                 chunk.Value(ItemTag::MEDIA_TYPE) != PLAIN_MEDIA)
-                Invalid("Unsupported print settings; expected 600 dpi monochrome with automatic paper source");
+                Invalid("Unsupported print settings; expected 300 or 600 dpi monochrome with automatic paper source");
             const auto paper = chunk.Value(ItemTag::PAPER), copies = chunk.Value(ItemTag::COPIES);
             if ((paper != LETTER_PAPER && paper != A4_PAPER) || copies == 0 || copies > MAX_COPIES)
                 Invalid("Only A4/Letter and 1..999 copies are supported");
             width = chunk.Value(ItemTag::RASTER_WIDTH);
             height = chunk.Value(ItemTag::RASTER_HEIGHT);
-            const auto sheetWidth = paper == LETTER_PAPER ? LETTER_WIDTH_PIXELS : A4_WIDTH_PIXELS,
-                       sheetHeight = paper == LETTER_PAPER ? LETTER_HEIGHT_PIXELS : A4_HEIGHT_PIXELS;
+            const bool letter = paper == LETTER_PAPER;
+            const bool draft = dpi == DRAFT_RESOLUTION_DPI;
+            const auto sheetWidth = draft ? (letter ? DRAFT_LETTER_WIDTH_PIXELS : DRAFT_A4_WIDTH_PIXELS)
+                                          : (letter ? LETTER_WIDTH_PIXELS : A4_WIDTH_PIXELS);
+            const auto sheetHeight = draft ? (letter ? DRAFT_LETTER_HEIGHT_PIXELS : DRAFT_A4_HEIGHT_PIXELS)
+                                           : (letter ? LETTER_HEIGHT_PIXELS : A4_HEIGHT_PIXELS);
             const auto x = chunk.Offset(ItemTag::OFFSET_X), y = chunk.Offset(ItemTag::OFFSET_Y);
             if (!width || !height || chunk.Value(ItemTag::VIDEO_WIDTH) != width ||
                 chunk.Value(ItemTag::VIDEO_HEIGHT) != height || x > sheetWidth || y > sheetHeight ||
