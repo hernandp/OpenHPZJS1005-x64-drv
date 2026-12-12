@@ -287,3 +287,13 @@ The trace archive has SHA-256
 The 300 dpi Letter file capture passed. The physical Letter check remains
 pending because only A4 stock was available. Comparison with physical XP
 reference output also remains pending.
+
+### December 11, 2026 Certum-signed 0.10.0 smoke test
+
+The maintainer confirmed successful installation, physical A4 printing at
+600 and 300 dpi, and removal using
+`Benteveo-HPLJ1005-x64-0.10.0-certum-signed.zip`. The package was built from
+`eaac2b346f355b52ea52109f5a191edf720febac` and has SHA-256
+`9899c751baa3a2538a4fb491d850772c055945ec2f40f37e2a9ee13e3c2f817f`.
+
+Physical 300 dpi Letter remains pending until US Letter paper is available.
