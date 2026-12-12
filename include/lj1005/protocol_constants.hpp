@@ -67,7 +67,10 @@ namespace Lj1005::Protocol {
     inline constexpr std::uint32_t MONOCHROME_PLANES = 1;
     inline constexpr std::uint32_t MONOCHROME_BITS_PER_PIXEL = 1;
     inline constexpr std::uint32_t RESOLUTION_DPI = 600;
+    inline constexpr std::uint32_t DRAFT_RESOLUTION_DPI = 300;
     inline constexpr std::uint32_t ECONOMY_DISABLED = 0;
+    inline constexpr std::uint32_t ECONOMY_ENABLED = 1;
+    inline constexpr std::uint32_t ENHANCEMENT_DISABLED = 0;
     inline constexpr std::uint32_t ENHANCEMENT_ENABLED = 1;
     inline constexpr std::uint32_t UNCOLLATED = 0;
     inline constexpr std::uint32_t DOCUMENT_QUANTITY = 1;
@@ -79,6 +82,11 @@ namespace Lj1005::Protocol {
     inline constexpr std::uint32_t LETTER_HEIGHT_PIXELS = 6600;
     inline constexpr std::uint32_t LETTER_PRINTABLE_WIDTH_PIXELS = 4896;
     inline constexpr std::uint32_t LETTER_PRINTABLE_HEIGHT_PIXELS = 6396;
+    // Packed 300 dpi printable rasters from the HP LaserJet 1005 XP driver.
+    inline constexpr std::uint32_t DRAFT_A4_WIDTH_PIXELS = 2368;
+    inline constexpr std::uint32_t DRAFT_A4_HEIGHT_PIXELS = 3409;
+    inline constexpr std::uint32_t DRAFT_LETTER_WIDTH_PIXELS = 2432;
+    inline constexpr std::uint32_t DRAFT_LETTER_HEIGHT_PIXELS = 3198;
     inline constexpr std::size_t MAX_RASTER_BYTES = 32 * 1024 * 1024;
     inline constexpr std::size_t MAX_COMPRESSED_BYTES = 64 * 1024 * 1024;
     inline constexpr std::size_t MAX_JOB_BYTES = 128 * 1024 * 1024;

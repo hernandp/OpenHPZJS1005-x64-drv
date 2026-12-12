@@ -31,15 +31,32 @@ namespace {
     constexpr DWORD SET_COLUMN_COMMAND = 5;
     constexpr DWORD SET_ROW_COMMAND = 6;
     constexpr std::size_t SCANLINE_ALIGNMENT_BYTES = 4;
+    constexpr ULONG BLACK_PALETTE_INDEX = 0; // GDI monochrome surface palette.
 
     struct Device {
         Lj1005::Raster raster;
         Lj1005::PageOptions options;
         Lj1005::Alignment::Shift shift;
+        PFN_DrvTextOut textOut = nullptr;
+        bool blackText = false;
+        std::uint32_t outputWidth = 0, outputHeight = 0;
         std::uint32_t originX = 0, originY = 0;
         std::uint32_t row = 0, page = 0;
         bool inDocument = false, inPage = false, failed = false;
     };
+
+    BOOL APIENTRY TextOutInBlack(SURFOBJ* surface, STROBJ* glyphs, FONTOBJ* font, CLIPOBJ* clip, RECTL* extra,
+                                 RECTL* opaque, BRUSHOBJ* foreground, BRUSHOBJ* background, POINTL* origin, MIX mix) {
+        auto* dev = reinterpret_cast<PDEVOBJ>(surface->dhpdev);
+        auto* device = dev ? static_cast<const Device*>(dev->pdevOEM) : nullptr;
+        if (!device || !device->textOut)
+            return FALSE;
+        BRUSHOBJ black{BLACK_PALETTE_INDEX, nullptr, 0};
+        return device->textOut(surface, glyphs, font, clip, extra, opaque, device->blackText ? &black : foreground,
+                               background, origin, mix);
+    }
+
+    DRVFN hooks[] = {{INDEX_DrvTextOut, reinterpret_cast<PFN>(TextOutInBlack)}};
 
     class Render final : public IPrintOemUni {
         std::atomic<ULONG> refs{1};
@@ -109,9 +126,9 @@ namespace {
         HRESULT STDMETHODCALLTYPE EnableDriver(DWORD, DWORD size, PDRVENABLEDATA data) override {
             if (!data || size < sizeof(*data))
                 return E_INVALIDARG;
-            data->iDriverVersion = DDI_DRIVER_VERSION_NT5;
-            data->c = 0;
-            data->pdrvfn = nullptr;
+            data->iDriverVersion = PRINTER_OEMINTF_VERSION;
+            data->c = ARRAYSIZE(hooks);
+            data->pdrvfn = hooks;
             return S_OK;
         }
 
@@ -120,14 +137,16 @@ namespace {
         }
 
         HRESULT STDMETHODCALLTYPE EnablePDEV(PDEVOBJ dev, PWSTR, ULONG, HSURF*, ULONG infoSize, GDIINFO* info, ULONG,
-                                             DEVINFO*, DRVENABLEDATA*, PDEVOEM* out) override {
+                                             DEVINFO*, DRVENABLEDATA* original, PDEVOEM* out) override {
             if (!out)
                 return E_POINTER;
             *out = nullptr;
             if (!dev || !info || infoSize < sizeof(GDIINFO) || !dev->pPublicDM)
                 return E_INVALIDARG;
-            if (info->ulLogPixelsX != Lj1005::Protocol::RESOLUTION_DPI ||
-                info->ulLogPixelsY != Lj1005::Protocol::RESOLUTION_DPI || !info->ulHorzRes || !info->ulVertRes ||
+            using namespace Lj1005::Protocol;
+            const auto dpi = info->ulLogPixelsX;
+            if ((dpi != RESOLUTION_DPI && dpi != DRAFT_RESOLUTION_DPI) || info->ulLogPixelsY != dpi ||
+                !info->ulHorzRes || !info->ulVertRes ||
                 info->ulHorzRes > Lj1005::Protocol::MAX_RASTER_DIMENSION_PIXELS ||
                 info->ulVertRes > Lj1005::Protocol::MAX_RASTER_DIMENSION_PIXELS)
                 return E_INVALIDARG;
@@ -137,13 +156,34 @@ namespace {
                 d->raster.height = info->ulVertRes;
                 // LANDSCAPE_CC270 rotates into portrait device coordinates before FilterGraphics.
                 const bool landscape = dev->pPublicDM->dmOrientation == DMORIENT_LANDSCAPE;
-                d->shift = Lj1005::Alignment::DeviceDots(Lj1005::Alignment::ReadDevMode(dev->pOEMDM).shift, landscape);
                 if (landscape)
                     std::swap(d->raster.width, d->raster.height);
-                d->options.paper = dev->pPublicDM->dmPaperSize == DMPAPER_LETTER ? Lj1005::Protocol::LETTER_PAPER
-                                                                                 : Lj1005::Protocol::A4_PAPER;
-                // Letter is positioned by the printer. A4 carries its physical margins in the raster.
-                if (d->options.paper != Lj1005::Protocol::LETTER_PAPER) {
+                const bool letter = dev->pPublicDM->dmPaperSize == DMPAPER_LETTER;
+                const bool draft = dpi == DRAFT_RESOLUTION_DPI;
+                const auto settings = Lj1005::Alignment::ReadDevMode(dev->pOEMDM);
+                d->shift = Lj1005::Alignment::DeviceDots(settings.shift, landscape, dpi);
+                d->options.paper = letter ? LETTER_PAPER : A4_PAPER;
+                d->options.dpi = dpi;
+                d->options.economode = (settings.quality & Lj1005::Alignment::QUALITY_ECONOMODE) != 0;
+                d->options.ret = (settings.quality & Lj1005::Alignment::QUALITY_RET) != 0;
+                d->blackText = (settings.quality & Lj1005::Alignment::QUALITY_BLACK_TEXT) != 0;
+                if (original && original->pdrvfn)
+                    for (ULONG i = 0; i < original->c; ++i)
+                        if (original->pdrvfn[i].iFunc == INDEX_DrvTextOut) {
+                            d->textOut = reinterpret_cast<PFN_DrvTextOut>(original->pdrvfn[i].pfn);
+                            break;
+                        }
+                if (settings.quality & Lj1005::Alignment::QUALITY_LIGHTER_HALFTONE) {
+                    constexpr ULONG ABSORPTION_MASK = HT_FLAG_INK_HIGH_ABSORPTION | HT_FLAG_INK_ABSORPTION_INDICES;
+                    info->flHTFlags = (info->flHTFlags & ~ABSORPTION_MASK) | HT_FLAG_HIGH_INK_ABSORPTION;
+                }
+                d->outputWidth = draft ? (letter ? DRAFT_LETTER_WIDTH_PIXELS : DRAFT_A4_WIDTH_PIXELS)
+                                       : (letter ? LETTER_PRINTABLE_WIDTH_PIXELS : A4_WIDTH_PIXELS);
+                d->outputHeight = draft ? (letter ? DRAFT_LETTER_HEIGHT_PIXELS : DRAFT_A4_HEIGHT_PIXELS)
+                                        : (letter ? LETTER_PRINTABLE_HEIGHT_PIXELS : A4_HEIGHT_PIXELS);
+                // XP sends both 300 dpi sizes, and 600 dpi Letter, from the printable origin.
+                // Preserve the full-sheet A4 raster and embedded margins at 600 dpi.
+                if (!draft && !letter) {
                     d->originX = static_cast<std::uint32_t>(std::max<LONG>(0, info->ptlPhysOffset.x));
                     d->originY = static_cast<std::uint32_t>(std::max<LONG>(0, info->ptlPhysOffset.y));
                 }
@@ -222,12 +262,8 @@ namespace {
                         d.failed = true;
                         return E_FAIL;
                     }
-                    const bool letter = d.options.paper == Lj1005::Protocol::LETTER_PAPER;
-                    auto sheet = Lj1005::PlaceOnSheet(
-                        d.raster,
-                        letter ? Lj1005::Protocol::LETTER_PRINTABLE_WIDTH_PIXELS : Lj1005::Protocol::A4_WIDTH_PIXELS,
-                        letter ? Lj1005::Protocol::LETTER_PRINTABLE_HEIGHT_PIXELS : Lj1005::Protocol::A4_HEIGHT_PIXELS,
-                        d.originX, d.originY, d.shift.x, d.shift.y);
+                    auto sheet = Lj1005::PlaceOnSheet(d.raster, d.outputWidth, d.outputHeight, d.originX, d.originY,
+                                                      d.shift.x, d.shift.y);
                     hr = Spool(dev, Lj1005::EncodePage(sheet, d.options, ++d.page));
                     d.inPage = false;
                 }
@@ -247,11 +283,12 @@ namespace {
                         return E_INVALIDARG;
                     // Unidrv can omit wholly white leading/trailing bands. Preserve their page positions.
                     // DestY is relative to Unidrv's printable cursor origin, not physical paper zero.
-                    if (params[0] > d.raster.height) {
+                    const auto row = params[0] / (Lj1005::Protocol::RESOLUTION_DPI / d.options.dpi);
+                    if (row > d.raster.height) {
                         d.failed = true;
                         return E_FAIL;
                     }
-                    d.row = params[0];
+                    d.row = row;
                 }
                 else
                     return E_NOTIMPL;

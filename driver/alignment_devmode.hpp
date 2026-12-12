@@ -7,17 +7,32 @@
 
 namespace Lj1005::Alignment {
     inline constexpr DWORD SIGNATURE = 0x35303031; // "1005"
-    inline constexpr DWORD DEVMODE_VERSION = 2;
+    inline constexpr DWORD ALIGNMENT_DEVMODE_VERSION = 2;
+    inline constexpr DWORD DEVMODE_VERSION = 3;
     inline constexpr DWORD PLUGIN_VERSION = 0x00010000;
 
-    struct PrivateDevMode {
+    inline constexpr DWORD QUALITY_ECONOMODE = 1 << 0;
+    inline constexpr DWORD QUALITY_LIGHTER_HALFTONE = 1 << 1;
+    inline constexpr DWORD QUALITY_RET = 1 << 2;
+    inline constexpr DWORD QUALITY_BLACK_TEXT = 1 << 3;
+    inline constexpr DWORD QUALITY_MASK =
+        QUALITY_ECONOMODE | QUALITY_LIGHTER_HALFTONE | QUALITY_RET | QUALITY_BLACK_TEXT;
+
+    struct AlignmentDevMode {
         OEM_DMEXTRAHEADER header;
         Shift shift;
         Units units;
     };
 
+    struct PrivateDevMode {
+        OEM_DMEXTRAHEADER header;
+        Shift shift;
+        Units units;
+        DWORD quality;
+    };
+
     inline PrivateDevMode DefaultDevMode() {
-        return {{sizeof(PrivateDevMode), SIGNATURE, DEVMODE_VERSION}, {}, Units::millimeters};
+        return {{sizeof(PrivateDevMode), SIGNATURE, DEVMODE_VERSION}, {}, Units::millimeters, QUALITY_RET};
     }
 
     inline bool HasCurrentDevMode(const void* input) {
@@ -30,14 +45,28 @@ namespace Lj1005::Alignment {
 
     inline PrivateDevMode ReadDevMode(const void* input) {
         auto result = DefaultDevMode();
-        // Version 1 only stored the header. Missing and unknown versions use defaults too.
+        // Version 1 only stored the header. Version 2 added alignment without quality settings.
+        Shift shift{};
+        auto units = Units::millimeters;
         if (HasCurrentDevMode(input)) {
             const auto& saved = *static_cast<const PrivateDevMode*>(input);
-            if (IsValid(saved.shift.x) && IsValid(saved.shift.y))
-                result.shift = saved.shift;
-            if (saved.units == Units::inches)
-                result.units = saved.units;
+            shift = saved.shift;
+            units = saved.units;
+            result.quality = saved.quality & QUALITY_MASK;
         }
+        else if (input) {
+            const auto& header = *static_cast<const OEM_DMEXTRAHEADER*>(input);
+            if (header.dwSignature == SIGNATURE && header.dwVersion == ALIGNMENT_DEVMODE_VERSION &&
+                header.dwSize == sizeof(AlignmentDevMode)) {
+                const auto& saved = *static_cast<const AlignmentDevMode*>(input);
+                shift = saved.shift;
+                units = saved.units;
+            }
+        }
+        if (IsValid(shift.x) && IsValid(shift.y))
+            result.shift = shift;
+        if (units == Units::inches)
+            result.units = units;
         return result;
     }
 
@@ -57,30 +86,33 @@ namespace Lj1005::Alignment {
         return S_OK;
     }
 
-    inline HRESULT GetInfo(DWORD mode, PVOID buffer, DWORD size, PDWORD needed) {
+    inline HRESULT WriteInfo(DWORD value, PVOID buffer, DWORD size, PDWORD needed) {
         if (!needed)
             return E_POINTER;
-        *needed = sizeof(DWORD);
-        DWORD value = 0;
-        switch (mode) {
-        case OEMGI_GETSIGNATURE:
-            value = SIGNATURE;
-            break;
-        case OEMGI_GETINTERFACEVERSION:
-            value = PRINTER_OEMINTF_VERSION;
-            break;
-        case OEMGI_GETVERSION:
-            value = PLUGIN_VERSION;
-            break;
-        default:
-            *needed = 0;
-            return E_NOTIMPL;
-        }
-        if (!buffer || size < sizeof(value)) {
+        *needed = sizeof(value);
+        if (!buffer)
+            return S_OK;
+        if (size < sizeof(value)) {
             SetLastError(ERROR_INSUFFICIENT_BUFFER);
             return E_FAIL;
         }
         std::memcpy(buffer, &value, sizeof(value));
         return S_OK;
+    }
+
+    inline HRESULT GetInfo(DWORD mode, PVOID buffer, DWORD size, PDWORD needed) {
+        if (!needed)
+            return E_POINTER;
+        switch (mode) {
+        case OEMGI_GETSIGNATURE:
+            return WriteInfo(SIGNATURE, buffer, size, needed);
+        case OEMGI_GETINTERFACEVERSION:
+            return WriteInfo(PRINTER_OEMINTF_VERSION, buffer, size, needed);
+        case OEMGI_GETVERSION:
+            return WriteInfo(PLUGIN_VERSION, buffer, size, needed);
+        default:
+            *needed = 0;
+            return E_NOTIMPL;
+        }
     }
 }

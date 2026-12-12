@@ -29,26 +29,6 @@
         *Name: "Landscape"
     }
 }
-*Feature: PaperSize
-{
-    *Name: "Paper size"
-    *DefaultOption: A4
-    *Option: A4
-    {
-        *Name: "A4"
-        *PageDimensions: PAIR(4960, 7016)
-        *PrintableArea: PAIR(4770, 6826)
-        *PrintableOrigin: PAIR(95, 95)
-    }
-    *Option: LETTER
-    {
-        *Name: "Letter"
-        *PageDimensions: PAIR(5100, 6600)
-        *% Geometry reported by the original HP Windows XP driver at 600 dpi.
-        *PrintableArea: PAIR(4896, 6396)
-        *PrintableOrigin: PAIR(102, 102)
-    }
-}
 *Feature: Resolution
 {
     *Name: "Resolution"
@@ -61,6 +41,52 @@
         *SpotDiameter: 100
         *PinsPerPhysPass: 1
         *PinsPerLogPass: 1
+    }
+    *Option: DPI300
+    {
+        *Name: "300 dpi"
+        *DPI: PAIR(300, 300)
+        *TextDPI: PAIR(300, 300)
+        *SpotDiameter: 100
+        *PinsPerPhysPass: 1
+        *PinsPerLogPass: 1
+    }
+}
+*Feature: PaperSize
+{
+    *Name: "Paper size"
+    *DefaultOption: A4
+    *Option: A4
+    {
+        *Name: "A4"
+        *PageDimensions: PAIR(4960, 7016)
+        *PrintableArea: PAIR(4770, 6826)
+        *PrintableOrigin: PAIR(95, 95)
+        *Switch: Resolution
+        {
+            *Case: DPI300
+            {
+                *% 2368 x 3409 output dots expressed in 600 dpi master units.
+                *PrintableArea: PAIR(4736, 6818)
+                *PrintableOrigin: PAIR(96, 96)
+            }
+        }
+    }
+    *Option: LETTER
+    {
+        *Name: "Letter"
+        *PageDimensions: PAIR(5100, 6600)
+        *% Geometry reported by the original HP Windows XP driver at 600 dpi.
+        *PrintableArea: PAIR(4896, 6396)
+        *PrintableOrigin: PAIR(102, 102)
+        *Switch: Resolution
+        {
+            *Case: DPI300
+            {
+                *% 2432 x 3198 output dots expressed in 600 dpi master units.
+                *PrintableArea: PAIR(4864, 6396)
+            }
+        }
     }
 }
 *Feature: ColorMode

@@ -5,6 +5,12 @@ Versions use `major.minor.release`. Windows driver metadata adds a trailing
 public release dates. Earlier entries summarize changes made while that version
 was current; these were development and tester builds.
 
+## 0.10.0 — 2026-12-11
+
+- Add a Quality tab with 300 and 600 dpi, EconoMode, lighter image halftoning, REt, and black text. The defaults are 600 dpi with REt enabled.
+- Keep Quality and Advanced resolution settings synchronized. Save printer defaults and support per-job overrides.
+- Use the original HP driver's 300 dpi raster dimensions for A4 and US Letter. Preserve the existing 600 dpi output geometry.
+  
 ## 0.9.1 — 2026-12-06
 
 - Fix repeated blank sheets on US Letter jobs by using the original HP driver's printable area and raster dimensions.

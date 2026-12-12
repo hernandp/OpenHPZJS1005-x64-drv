@@ -11,7 +11,7 @@ if ($args.Count -gt 1 -or ($args.Count -eq 1 -and $args[0] -notin '/CHECK', '/RE
 }
 
 $remove = $args.Count -eq 1 -and $args[0] -eq '/REMOVE'
-$packageVersion = '0.9.1.0'
+$packageVersion = '0.10.0.0'
 $model = 'HP Laserjet 1005 (Project Benteveo Driver)'
 $provider = 'Project Benteveo'
 $monitorName = 'HP LaserJet 1005 Firmware Monitor (Project Benteveo)'

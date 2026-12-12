@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # See LICENSE in the repository root for license terms.
 cmake_minimum_required(VERSION 3.24)
-project(HPLJ1005x64 VERSION 0.9.1 LANGUAGES C CXX)
+project(HPLJ1005x64 VERSION 0.10.0 LANGUAGES C CXX)
 set(BENTEVEO_RELEASE_SIGNER_SHA256 "" CACHE STRING "SHA-256 of the release signing certificate in DER format")
 string(LENGTH "${BENTEVEO_RELEASE_SIGNER_SHA256}" release_signer_length)
 if(BENTEVEO_RELEASE_SIGNER_SHA256 AND
@@ -154,7 +154,7 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME monitor_callbacks COMMAND monitor_tests "$<TARGET_FILE:monitor_fixture>")
     add_test(NAME monitor_production_load COMMAND monitor_tests "$<TARGET_FILE:lj1005monitor>" --load-only)
-    add_executable(render_smoke tests/render_smoke.cpp)
+    add_executable(render_smoke tests/render_smoke.cpp tests/quality_resolution_tests.cpp)
     target_compile_definitions(render_smoke PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_compile_definitions(render_smoke PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_compile_options(render_smoke PRIVATE /EHsc)

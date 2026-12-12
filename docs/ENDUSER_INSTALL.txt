@@ -59,8 +59,9 @@ follow the installation steps, and restore your preferences.
 Paper and printing
 ------------------
 
-A4 and US Letter are supported at 600 dpi, monochrome and single-sided.
-EconoMode is unavailable.
+A4 and US Letter print in monochrome, single-sided. In Printing Preferences,
+use Quality to choose 300 or 600 dpi, EconoMode (toner saver), lighter
+halftoning, REt, or black text. The defaults are 600 dpi and REt enabled.
 
 Help and license
 ----------------

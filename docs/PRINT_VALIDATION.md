@@ -10,11 +10,14 @@ same bytes only after validation and the existing firmware-readiness check.
 ## Accepted profile
 
 The validator accepts the project's original-1005 profile: big-endian `JZJZ`,
-one complete document, one monochrome JBIG image per page, 600 dpi, simplex,
-automatic paper source, normal media, RET enabled and economode disabled.
+one complete document, one monochrome JBIG image per page, 300 or 600 dpi,
+simplex, automatic paper source, normal media, and binary REt and EconoMode
+settings. The horizontal and vertical resolutions must match.
 A4 and Letter may be mixed within a document. Raster dimensions plus any offsets
-must fit 4960 x 7016 pixels for A4 or 5100 x 6600 for Letter. Video, raster and
-JBIG dimensions must agree. Page numbers start at one and are consecutive.
+must fit 4960 x 7016 pixels for A4 or 5100 x 6600 for Letter at 600 dpi.
+At 300 dpi the supported raster bounds are 2368 x 3409 for A4 and 2432 x 3198
+for Letter. Video, raster and JBIG dimensions must agree. Page numbers start
+at one and are consecutive.
 The document page-count field may be zero (unspecified) or the actual count.
 Document quantity is one; page copies may be 1..999.
 

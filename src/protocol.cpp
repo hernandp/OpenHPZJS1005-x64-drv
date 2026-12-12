@@ -238,6 +238,8 @@ namespace Lj1005 {
             throw std::runtime_error("Only A4/Letter and 1..999 copies are supported");
         if (o.offsetX > MAX_RASTER_DIMENSION_PIXELS || o.offsetY > MAX_RASTER_DIMENSION_PIXELS)
             throw std::runtime_error("Invalid page offset");
+        if (o.dpi != RESOLUTION_DPI && o.dpi != DRAFT_RESOLUTION_DPI)
+            throw std::runtime_error("Only 300 and 600 dpi are supported");
         // JBIG-KIT's C API takes a mutable pointer. Own a copy and clear unused tail bits.
         Bytes pixels = r.pixels;
         if (r.width % 8)
@@ -255,8 +257,8 @@ namespace Lj1005 {
             std::rethrow_exception(c.error);
         if (c.data.size() <= JBIG_HEADER_BYTES)
             throw std::runtime_error("JBIG encoder produced no image data");
-        std::vector<Item> items{{ItemTag::ECONOMY_MODE, ECONOMY_DISABLED},
-                                {ItemTag::RESOLUTION_ENHANCEMENT, ENHANCEMENT_ENABLED},
+        std::vector<Item> items{{ItemTag::ECONOMY_MODE, o.economode ? ECONOMY_ENABLED : ECONOMY_DISABLED},
+                                {ItemTag::RESOLUTION_ENHANCEMENT, o.ret ? ENHANCEMENT_ENABLED : ENHANCEMENT_DISABLED},
                                 {ItemTag::VIDEO_WIDTH, r.width},
                                 {ItemTag::VIDEO_HEIGHT, r.height},
                                 {ItemTag::BITS_PER_PIXEL, MONOCHROME_BITS_PER_PIXEL},
@@ -269,8 +271,8 @@ namespace Lj1005 {
         const std::array<Item, 10> rest{{{ItemTag::CUSTOM_WIDTH, 0},
                                          {ItemTag::CUSTOM_HEIGHT, 0},
                                          {ItemTag::IMAGE_ENTITIES, MONOCHROME_PLANES},
-                                         {ItemTag::RESOLUTION_X, RESOLUTION_DPI},
-                                         {ItemTag::RESOLUTION_Y, RESOLUTION_DPI},
+                                         {ItemTag::RESOLUTION_X, o.dpi},
+                                         {ItemTag::RESOLUTION_Y, o.dpi},
                                          {ItemTag::PAPER_SOURCE, o.source},
                                          {ItemTag::COPIES, o.copies},
                                          {ItemTag::PAPER, o.paper},
