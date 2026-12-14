@@ -186,8 +186,7 @@ namespace Lj1005 {
             Gdiplus::Graphics graphics(item.hDC);
             graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
             graphics.DrawImage(&image, static_cast<Gdiplus::REAL>(item.rcItem.left) + (width - drawWidth) / 2,
-                               static_cast<Gdiplus::REAL>(item.rcItem.top) + (height - drawHeight) / 2, drawWidth,
-                               drawHeight);
+                               static_cast<Gdiplus::REAL>(item.rcItem.top), drawWidth, drawHeight);
         }
 
         INT_PTR CALLBACK AboutDialog(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) try {

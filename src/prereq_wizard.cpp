@@ -33,6 +33,84 @@ namespace Lj1005::Prerequisites {
         constexpr std::array RESULT_IDS{IDC_CERT_RESULT, IDC_FW_RESULT, IDC_USB_RESULT};
         constexpr std::array MARK_IDS{IDC_CERT_MARK, IDC_FW_MARK, IDC_USB_MARK};
         constexpr std::array LABELS{UiText::Certificates, UiText::HpFirmware, UiText::UsbConnection};
+        constexpr int WELCOME_PARAGRAPH_GAP_DLU = 6;
+        constexpr int WELCOME_NEXT_GAP_MULTIPLIER = 3;
+        constexpr int HEADING_GAP_DLU = 10;
+        constexpr int READY_ROW_GAP_DLU = 8;
+        constexpr int CHECK_ROW_GAP_DLU = 10;
+        constexpr int INSTRUCTIONS_GAP_DLU = 14;
+        constexpr int INF_GAP_DLU = 6;
+
+        LONG VerticalPixels(HWND page, int units) {
+            RECT bounds{0, 0, 0, units};
+            MapDialogRect(page, &bounds);
+            return bounds.bottom;
+        }
+
+        RECT ControlBounds(HWND page, HWND control) {
+            RECT bounds{};
+            GetWindowRect(control, &bounds);
+            MapWindowPoints(nullptr, page, reinterpret_cast<POINT*>(&bounds), 2);
+            return bounds;
+        }
+
+        void MoveControlDown(HWND page, int id, LONG top) {
+            const auto control = GetDlgItem(page, id);
+            const auto bounds = ControlBounds(page, control);
+            SetWindowPos(control, nullptr, bounds.left, top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+
+        LONG FitText(HWND page, int id, LONG top) {
+            const auto control = GetDlgItem(page, id);
+            const auto bounds = ControlBounds(page, control);
+            const auto width = bounds.right - bounds.left;
+            const auto length = GetWindowTextLengthW(control);
+            if (!length)
+                return top;
+            auto height = bounds.bottom - bounds.top;
+            if (const auto dc = GetDC(control)) {
+                std::wstring text(static_cast<std::size_t>(length) + 1, L'\0');
+                GetWindowTextW(control, text.data(), length + 1);
+                const auto font = reinterpret_cast<HFONT>(SendMessageW(control, WM_GETFONT, 0, 0));
+                const auto oldFont = font ? SelectObject(dc, font) : nullptr;
+                RECT measured{0, 0, width, 0};
+                height = DrawTextW(dc, text.c_str(), -1, &measured, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+                if (oldFont)
+                    SelectObject(dc, oldFont);
+                ReleaseDC(control, dc);
+            }
+            SetWindowPos(control, nullptr, bounds.left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+            return top + height;
+        }
+
+        LONG HeadingBottom(HWND page) {
+            const auto heading = ControlBounds(page, GetDlgItem(page, IDC_HEADING));
+            return FitText(page, IDC_HEADING, heading.top);
+        }
+
+        void LayoutWelcome(HWND page) {
+            auto top = HeadingBottom(page) + VerticalPixels(page, HEADING_GAP_DLU);
+            const auto gap = VerticalPixels(page, WELCOME_PARAGRAPH_GAP_DLU);
+            for (const auto id : {IDC_WELCOME_CONNECT, IDC_WELCOME_CHECKS}) {
+                top = FitText(page, id, top) + gap;
+            }
+            top = FitText(page, IDC_WELCOME_DISCLAIMER, top);
+            FitText(page, IDC_WELCOME_NEXT, top + WELCOME_NEXT_GAP_MULTIPLIER * gap);
+        }
+
+        void LayoutChecks(HWND page, bool ready) {
+            auto top = HeadingBottom(page) + VerticalPixels(page, HEADING_GAP_DLU);
+            const auto gap = VerticalPixels(page, ready ? READY_ROW_GAP_DLU : CHECK_ROW_GAP_DLU);
+            for (std::size_t index = 0; index < RESULT_IDS.size(); ++index) {
+                MoveControlDown(page, MARK_IDS[index], top);
+                top = FitText(page, RESULT_IDS[index], top);
+                if (index + 1 < RESULT_IDS.size())
+                    top += gap;
+            }
+            top = FitText(page, IDC_MESSAGE, top + VerticalPixels(page, INSTRUCTIONS_GAP_DLU));
+            if (ready)
+                MoveControlDown(page, IDC_INF_PATH, top + VerticalPixels(page, INF_GAP_DLU));
+        }
 
         enum class Work {
             inspect,
@@ -181,6 +259,7 @@ namespace Lj1005::Prerequisites {
                 else if (message.empty() && !prepare)
                     message = UiText::Text(UiText::PrepareNext);
                 SetDlgItemTextW(page, IDC_MESSAGE, message.c_str());
+                LayoutChecks(page, ready);
 
                 auto action = UiText::Text(UiText::CheckAgain);
                 if (prepare) {
@@ -332,6 +411,8 @@ namespace Lj1005::Prerequisites {
                 UiText::Set(page, IDC_BROWSE, UiText::BrowseFirmware);
                 UiText::Set(page, IDC_OPEN_PRINTER, UiText::OpenAddPrinter);
                 WizardStyle::StyleHeading(page, IDC_HEADING);
+                if (!GetDlgItem(page, IDC_CERT_RESULT))
+                    LayoutWelcome(page);
                 return TRUE;
             }
             auto* wizard = reinterpret_cast<Wizard*>(GetWindowLongPtrW(page, GWLP_USERDATA));
@@ -360,6 +441,7 @@ namespace Lj1005::Prerequisites {
                     wizard->closeRequested = true;
                     wizard->worker.request_stop();
                     UiText::Set(page, IDC_MESSAGE, UiText::Canceling);
+                    LayoutChecks(page, false);
                     SetWindowLongPtrW(page, DWLP_MSGRESULT, TRUE);
                     return TRUE;
                 }
@@ -416,6 +498,7 @@ namespace Lj1005::Prerequisites {
                 if (!wizard->closeRequested) {
                     const auto progress = UiText::Format(UiText::DownloadProgress, {std::to_wstring(wParam)});
                     SetDlgItemTextW(page, IDC_MESSAGE, progress.c_str());
+                    LayoutChecks(page, false);
                 }
                 return TRUE;
             }
