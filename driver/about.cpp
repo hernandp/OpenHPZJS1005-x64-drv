@@ -13,6 +13,9 @@
 
 namespace Lj1005 {
     namespace {
+        constexpr int DIALOG_FONT_POINTS = 9;
+        constexpr int DISCLAIMER_FONT_POINTS = 8;
+
         struct Resource {
             const BYTE* bytes = nullptr;
             DWORD size = 0;
@@ -34,6 +37,7 @@ namespace Lj1005 {
             std::unique_ptr<Gdiplus::Image> artwork;
             HFONT titleFont = nullptr;
             HFONT licenseFont = nullptr;
+            HFONT disclaimerFont = nullptr;
 
             ~AboutContent() {
                 artwork.reset();
@@ -45,6 +49,8 @@ namespace Lj1005 {
                     DeleteObject(titleFont);
                 if (licenseFont)
                     DeleteObject(licenseFont);
+                if (disclaimerFont)
+                    DeleteObject(disclaimerFont);
             }
         };
 
@@ -116,12 +122,39 @@ namespace Lj1005 {
             SendMessageW(edit, EM_SETTABSTOPS, 1, reinterpret_cast<LPARAM>(&tabWidth));
         }
 
+        LONG LayoutDisclaimer(HWND dialog, const RECT& client, const RECT& padding) {
+            const auto control = GetDlgItem(dialog, IDC_ABOUT_DISCLAIMER);
+            const auto width = client.right - 2 * padding.right;
+            if (!control || width <= 0)
+                return client.bottom;
+            RECT bounds{0, 0, width, 0};
+            const auto text = UiText::Text(UiText::IndependenceDisclaimer);
+            if (const auto dc = GetDC(control)) {
+                const auto font = reinterpret_cast<HFONT>(SendMessageW(control, WM_GETFONT, 0, 0));
+                const auto oldFont = font ? SelectObject(dc, font) : nullptr;
+                DrawTextW(dc, text.c_str(), -1, &bounds, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+                if (oldFont)
+                    SelectObject(dc, oldFont);
+                ReleaseDC(control, dc);
+            }
+            if (bounds.bottom <= 0) {
+                RECT original{};
+                GetWindowRect(control, &original);
+                MapWindowPoints(nullptr, dialog, reinterpret_cast<POINT*>(&original), 2);
+                return original.top;
+            }
+            const auto top = client.bottom - padding.bottom - bounds.bottom;
+            SetWindowPos(control, nullptr, padding.right, top, width, bounds.bottom, SWP_NOZORDER | SWP_NOACTIVATE);
+            return top;
+        }
+
         void LayoutAboutPage(HWND dialog) {
             RECT client{};
-            if (!GetClientRect(dialog, &client))
+            if (!GetClientRect(dialog, &client) || IsRectEmpty(&client))
                 return;
             RECT padding{0, 0, 8, 8};
             MapDialogRect(dialog, &padding);
+            const auto disclaimerTop = LayoutDisclaimer(dialog, client, padding);
             for (const auto id : {IDC_ABOUT_TITLE, IDC_ABOUT_DESCRIPTION, IDC_ABOUT_VERSION, IDC_ABOUT_COPYRIGHT,
                                   IDC_ABOUT_LICENSE_LABEL, IDC_ABOUT_LICENSE}) {
                 const auto control = GetDlgItem(dialog, id);
@@ -131,7 +164,7 @@ namespace Lj1005 {
                 MapWindowPoints(nullptr, dialog, reinterpret_cast<POINT*>(&bounds), 2);
                 const auto width = std::max<LONG>(0, client.right - bounds.left - padding.right);
                 const auto height = id == IDC_ABOUT_LICENSE
-                                        ? std::max<LONG>(0, client.bottom - bounds.top - padding.bottom)
+                                        ? std::max<LONG>(0, disclaimerTop - bounds.top - padding.bottom)
                                         : bounds.bottom - bounds.top;
                 SetWindowPos(control, nullptr, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
             }
@@ -170,6 +203,12 @@ namespace Lj1005 {
                     content->titleFont = CreateFontIndirectW(&bold);
                     if (content->titleFont)
                         SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(content->titleFont), FALSE);
+                    auto disclaimer = normal;
+                    disclaimer.lfHeight = MulDiv(normal.lfHeight, DISCLAIMER_FONT_POINTS, DIALOG_FONT_POINTS);
+                    content->disclaimerFont = CreateFontIndirectW(&disclaimer);
+                    if (content->disclaimerFont)
+                        SendDlgItemMessageW(dialog, IDC_ABOUT_DISCLAIMER, WM_SETFONT,
+                                            reinterpret_cast<WPARAM>(content->disclaimerFont), FALSE);
                     normal.lfPitchAndFamily = FIXED_PITCH | FF_MODERN;
                     wcscpy_s(normal.lfFaceName, L"Courier New");
                     content->licenseFont = CreateFontIndirectW(&normal);
@@ -179,6 +218,7 @@ namespace Lj1005 {
                 }
                 UiText::Set(dialog, IDC_ABOUT_DESCRIPTION, UiText::AboutDescription);
                 UiText::Set(dialog, IDC_ABOUT_LICENSE_LABEL, UiText::AboutLicense);
+                UiText::Set(dialog, IDC_ABOUT_DISCLAIMER, UiText::IndependenceDisclaimer);
                 ShowVersion(dialog, module);
                 ShowLicense(dialog, module);
                 LoadArtwork(module, *content);

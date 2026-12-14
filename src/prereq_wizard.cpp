@@ -323,6 +323,7 @@ namespace Lj1005::Prerequisites {
                     UiText::Set(page, IDC_HEADING, UiText::PrereqWelcome);
                     UiText::Set(page, IDC_WELCOME_CONNECT, UiText::ConnectBeforeNext);
                     UiText::Set(page, IDC_WELCOME_CHECKS, UiText::WelcomeChecks);
+                    UiText::Set(page, IDC_WELCOME_DISCLAIMER, UiText::IndependenceDisclaimer);
                     UiText::Set(page, IDC_WELCOME_NEXT, UiText::WelcomeNext);
                 }
                 UiText::Set(page, IDC_BROWSE, UiText::BrowseFirmware);
