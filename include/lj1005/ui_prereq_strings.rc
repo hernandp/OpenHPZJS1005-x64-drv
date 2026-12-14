@@ -5,7 +5,7 @@
 BENTEVEO_STRING(PrereqTitle, 1200, L"Project Benteveo Prerequisites Installation Tool", L"Benteveo — Preparación para la instalación", L"Benteveo — 安装准备工具")
 BENTEVEO_STRING(PrereqWelcome, 1201, L"Welcome to the Benteveo prerequisite wizard", L"Bienvenido al asistente de preparación de Benteveo", L"欢迎使用 Benteveo 安装准备向导")
 BENTEVEO_STRING(ConnectBeforeNext, 1202, L"Before continuing, connect the original HP LaserJet 1005 to an available USB port and turn it on.", L"Antes de continuar, conecta la HP LaserJet 1005 original a un puerto USB disponible y enciéndela.", L"继续之前，请将原版 HP LaserJet 1005 连接到可用的 USB 端口并打开电源。")
-BENTEVEO_STRING(WelcomeChecks, 1203, L"The wizard checks the tester certificate, the original HP firmware, and the USB port you will select in Have Disk.", L"El asistente comprueba el certificado de prueba, el firmware original de HP y el puerto USB que debes seleccionar al usar el disco del controlador.", L"此向导会检查测试证书、HP 原版固件以及手动安装驱动程序时要选择的 USB 端口。")
+BENTEVEO_STRING(WelcomeTesterChecks, 1203, L"The wizard checks the tester certificate, the original HP firmware, and the USB port you will select in Have Disk.", L"El asistente comprueba el certificado de prueba, el firmware original de HP y el puerto USB que debes seleccionar al usar el disco del controlador.", L"此向导会检查测试证书、HP 原版固件以及手动安装驱动程序时要选择的 USB 端口。")
 BENTEVEO_STRING(WelcomeNext, 1204, L"Click Next when the printer is connected.", L"Haz clic en Siguiente cuando la impresora esté conectada.", L"连接打印机后，单击“下一步”。")
 BENTEVEO_STRING(Certificates, 1205, L"Certificates", L"Certificados", L"证书")
 BENTEVEO_STRING(HpFirmware, 1206, L"HP firmware", L"Firmware de HP", L"HP 固件")
@@ -88,3 +88,4 @@ BENTEVEO_STRING(FirmwareMissing, 1282, L"sihp1005.img is missing.", L"Falta sihp
 BENTEVEO_STRING(FirmwareInvalid, 1283, L"Cannot verify sihp1005.img. Move it aside before replacing it.", L"No se pudo verificar sihp1005.img. Mueve el archivo a otra carpeta antes de reemplazarlo.", L"无法验证 sihp1005.img。请先将原文件移到其他位置，再进行替换。")
 BENTEVEO_STRING(UseDetectedPort, 1284, L"Select {1} in Have Disk.", L"Selecciona {1} al instalar desde disco.", L"从磁盘安装时请选择 {1}。")
 BENTEVEO_STRING(ReleaseCatalogVerified, 1285, L"Windows verified the release catalog signature.", L"Windows verificó la firma del catálogo de esta versión.", L"Windows 已验证发行版目录文件的签名。")
+BENTEVEO_STRING(WelcomeReleaseChecks, 1286, L"The wizard verifies the signed driver catalog, the original HP firmware, and the USB port you will select in Have Disk.", L"El asistente verifica el catálogo firmado del controlador, el firmware original de HP y el puerto USB que debes seleccionar al usar el disco del controlador.", L"此向导会验证已签名的驱动程序目录、HP 原版固件以及手动安装驱动程序时要选择的 USB 端口。")

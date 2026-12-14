@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // See LICENSE in the repository root for license terms.
 #include "lj1005/ui_text.hpp"
+#include "package_trust.hpp"
 #include "prereq_wizard.h"
 #include "prerequisites.hpp"
 #include "wizard_style.hpp"
@@ -322,7 +323,9 @@ namespace Lj1005::Prerequisites {
                 if (!GetDlgItem(page, IDC_CERT_RESULT)) {
                     UiText::Set(page, IDC_HEADING, UiText::PrereqWelcome);
                     UiText::Set(page, IDC_WELCOME_CONNECT, UiText::ConnectBeforeNext);
-                    UiText::Set(page, IDC_WELCOME_CHECKS, UiText::WelcomeChecks);
+                    UiText::Set(page, IDC_WELCOME_CHECKS,
+                                PackageTrust::TESTER_PACKAGE ? UiText::WelcomeTesterChecks
+                                                             : UiText::WelcomeReleaseChecks);
                     UiText::Set(page, IDC_WELCOME_DISCLAIMER, UiText::IndependenceDisclaimer);
                     UiText::Set(page, IDC_WELCOME_NEXT, UiText::WelcomeNext);
                 }
