@@ -18,6 +18,33 @@ namespace Lj1005::Uninstall {
         constexpr UINT WORK_COMPLETE = WM_APP + 1;
         constexpr UINT WORK_PROGRESS = WM_APP + 2;
         constexpr DWORD PATH_CAPACITY = 32768;
+        constexpr int REVIEW_GAP_DLU = 6;
+        constexpr int REVIEW_ACTION_GAP_DLU = 8;
+
+        void LayoutWelcome(HWND page) {
+            auto top = WizardStyle::HeadingBottom(page, IDC_HEADING) +
+                       WizardStyle::VerticalPixels(page, WizardStyle::HEADING_GAP_DLU);
+            const auto gap = WizardStyle::VerticalPixels(page, WizardStyle::WELCOME_PARAGRAPH_GAP_DLU);
+            for (const auto id : {IDC_WELCOME_MATCHING, IDC_WELCOME_CLOSE, IDC_WELCOME_RECORD})
+                top = WizardStyle::FitText(page, id, top) + gap;
+        }
+
+        void LayoutReview(HWND page) {
+            const auto gap = WizardStyle::VerticalPixels(page, REVIEW_GAP_DLU);
+            const auto statusTop = WizardStyle::HeadingBottom(page, IDC_HEADING) + gap;
+            const auto detailsTop = WizardStyle::FitText(page, IDC_STATUS, statusTop) + gap;
+            const auto details = GetDlgItem(page, IDC_DETAILS);
+            const auto bounds = WizardStyle::ControlBounds(page, details);
+            const auto action = WizardStyle::ControlBounds(page, GetDlgItem(page, IDC_CHECK));
+            const auto detailsBottom = action.top - WizardStyle::VerticalPixels(page, REVIEW_ACTION_GAP_DLU);
+            SetWindowPos(details, nullptr, bounds.left, detailsTop, bounds.right - bounds.left,
+                         detailsBottom - detailsTop, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+
+        void SetStatus(HWND page, UiText::Id status) {
+            UiText::Set(page, IDC_STATUS, status);
+            LayoutReview(page);
+        }
 
         enum class Work {
             inspect,
@@ -35,7 +62,7 @@ namespace Lj1005::Uninstall {
         }
 
         std::wstring Describe(const State& state) {
-            auto text = UiText::Format(UiText::ReferenceVersion, {state.version}) + L"\r\n";
+            auto text = UiText::Format(UiText::ReferenceVersion, {state.version});
             for (const auto& queue : state.queues) {
                 text += L"\r\n" + UiText::Format(UiText::QueueDetails, {queue.name, queue.port});
                 if (queue.jobs)
@@ -88,8 +115,8 @@ namespace Lj1005::Uninstall {
                 started = true;
                 if (operation != Work::trust)
                     completed = false;
-                UiText::Set(page, IDC_STATUS,
-                            operation == Work::trust ? UiText::CertificateDependencies : UiText::CheckingComponents);
+                SetStatus(page,
+                          operation == Work::trust ? UiText::CertificateDependencies : UiText::CheckingComponents);
                 PropSheet_SetWizButtons(GetParent(page), PSWIZB_DISABLEDFINISH);
                 EnableWindow(GetDlgItem(GetParent(page), IDCANCEL), FALSE);
                 for (const int id : {IDC_CHECK, IDC_CERTIFICATE})
@@ -158,7 +185,7 @@ namespace Lj1005::Uninstall {
                     status = UiText::FinishQueuedJobs;
                 else if (canRemove)
                     status = UiText::ClickRemove;
-                UiText::Set(page, IDC_STATUS, status);
+                SetStatus(page, status);
 
                 auto details = UiText::Format(UiText::PackagePath, {package.native()}) + L"\r\n";
                 if (!result.error.empty())
@@ -182,6 +209,8 @@ namespace Lj1005::Uninstall {
                 UiText::Set(page, IDC_CHECK, UiText::CheckAgain);
                 UiText::Set(page, IDC_CERTIFICATE, UiText::RemoveCertificate);
                 WizardStyle::StyleHeading(page, IDC_HEADING);
+                if (!GetDlgItem(page, IDC_DETAILS))
+                    LayoutWelcome(page);
                 ShowWindow(GetDlgItem(page, IDC_CERTIFICATE), SW_HIDE);
                 return TRUE;
             }
@@ -235,8 +264,14 @@ namespace Lj1005::Uninstall {
                     return FALSE;
                 }
             case WORK_PROGRESS:
-                UiText::Set(page, IDC_STATUS, static_cast<UiText::Id>(parameter));
+                SetStatus(page, static_cast<UiText::Id>(parameter));
                 return TRUE;
+            case WM_DPICHANGED_AFTERPARENT:
+                if (GetDlgItem(page, IDC_DETAILS))
+                    LayoutReview(page);
+                else
+                    LayoutWelcome(page);
+                return FALSE;
             case WORK_COMPLETE:
                 wizard->worker.join();
                 wizard->state = wizard->result.state;
