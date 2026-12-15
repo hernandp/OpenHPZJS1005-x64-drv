@@ -5,6 +5,12 @@ Versions use `major.minor.release`. Windows driver metadata adds a trailing
 public release dates. Earlier entries summarize changes made while that version
 was current; these were development and tester builds.
 
+## 0.10.1 — 2026-12-14
+
+- Clarify Benteveo's independent status and the scope of HP support in the project and package documentation, the prerequisite wizard's welcome page, and the About Benteveo tab.
+- Describe the prerequisite checks for the package's signing mode on the welcome page.
+- Tighten the prerequisite and uninstall wizard layouts and align the About Benteveo artwork with its heading.
+
 ## 0.10.0 — 2026-12-11
 
 - Add a Quality tab with 300 and 600 dpi, EconoMode, lighter image halftoning, REt, and black text. The defaults are 600 dpi with REt enabled.

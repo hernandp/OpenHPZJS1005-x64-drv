@@ -7,6 +7,7 @@
 #include <gdiplus.h>
 #include <shlwapi.h>
 #include <memory>
+#include <string>
 
 namespace Lj1005::WizardStyle {
     constexpr Gdiplus::ARGB SIDEBAR_GOLD = 0xffedc456;
@@ -19,6 +20,49 @@ namespace Lj1005::WizardStyle {
     constexpr float ARTWORK_MATTE_INSET = 0.036f;
     constexpr float ARTWORK_SHADOW_OFFSET = 0.014f;
     constexpr wchar_t HEADING_FONT_PROPERTY[] = L"BenteveoHeadingFont";
+    constexpr int HEADING_GAP_DLU = 10;
+    constexpr int WELCOME_PARAGRAPH_GAP_DLU = 6;
+
+    inline LONG VerticalPixels(HWND page, int units) {
+        RECT bounds{0, 0, 0, units};
+        MapDialogRect(page, &bounds);
+        return bounds.bottom;
+    }
+
+    inline RECT ControlBounds(HWND page, HWND control) {
+        RECT bounds{};
+        GetWindowRect(control, &bounds);
+        MapWindowPoints(nullptr, page, reinterpret_cast<POINT*>(&bounds), 2);
+        return bounds;
+    }
+
+    inline LONG FitText(HWND page, int id, LONG top) {
+        const auto control = GetDlgItem(page, id);
+        const auto bounds = ControlBounds(page, control);
+        const auto width = bounds.right - bounds.left;
+        const auto length = GetWindowTextLengthW(control);
+        if (!length)
+            return top;
+        auto height = bounds.bottom - bounds.top;
+        std::wstring text(static_cast<std::size_t>(length) + 1, L'\0');
+        GetWindowTextW(control, text.data(), length + 1);
+        if (const auto dc = GetDC(control)) {
+            const auto font = reinterpret_cast<HFONT>(SendMessageW(control, WM_GETFONT, 0, 0));
+            const auto oldFont = font ? SelectObject(dc, font) : nullptr;
+            RECT measured{0, 0, width, 0};
+            height = DrawTextW(dc, text.c_str(), -1, &measured, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+            if (oldFont)
+                SelectObject(dc, oldFont);
+            ReleaseDC(control, dc);
+        }
+        SetWindowPos(control, nullptr, bounds.left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+        return top + height;
+    }
+
+    inline LONG HeadingBottom(HWND page, int headingId) {
+        const auto heading = ControlBounds(page, GetDlgItem(page, headingId));
+        return FitText(page, headingId, heading.top);
+    }
 
     inline bool HighContrast() {
         HIGHCONTRASTW contrast{sizeof(contrast)};

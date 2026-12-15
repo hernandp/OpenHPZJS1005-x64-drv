@@ -12,6 +12,13 @@ A Windows printer driver for the **original HP LaserJet 1005 Series** (USB ID `0
 
 ⚠️ The **Laserjet P1005 / M1005** use different drivers.
 
+---
+### Disclaimer
+
+**Project Benteveo is an independent, open-source printer driver developed for the original HP LaserJet 1005 Series printer. This project is not affiliated with, endorsed by, or officially supported by HP. Users install and use this driver at their own discretion**
+
+---
+
 ## Purpose of this project
 
 I purchased this printer back in the early 2000s, and it served me well until HP decided to phase it out, ending software support in the Windows XP era.

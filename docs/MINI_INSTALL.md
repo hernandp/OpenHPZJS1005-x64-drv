@@ -1,5 +1,7 @@
 # Benteveo Have Disk package
 
+Project Benteveo is an independent, open-source printer driver developed for the original HP LaserJet 1005 Series printer. This project is not affiliated with, endorsed by, or officially supported by HP. Users install and use this driver at their own discretion
+
 For the original HP LaserJet 1005 Series on Windows 10 22H2 x64 or Windows 11 x64.
 P1005 and M1005 are different printers. The Certum-signed package is for
 pre-production release. The self-signed package is for testing and uses a

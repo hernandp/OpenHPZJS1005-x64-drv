@@ -2,6 +2,13 @@ Project Benteveo
 HP LaserJet 1005 driver for Windows 10 and 11 x64
 Copyright (c) 2026 Hernán Di Pietro and contributors.
 
+DISCLAIMER
+
+Project Benteveo is an independent, open-source printer driver developed for the 
+original HP LaserJet 1005 Series printer. This project is not affiliated with, 
+endorsed by, or officially supported by HP. Users install and use this driver at 
+their own discretion.
+
 Before you start
 ----------------
 
