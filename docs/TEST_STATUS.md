@@ -1,5 +1,18 @@
 # Test evidence by deployment path
 
+## 0.10.1 Certum-signed Uninstall Wizard — December 15, 2026
+
+The maintainer confirmed that the updated Uninstall Wizard worked as expected
+in a Windows 11 VM. The test used
+`Benteveo-HPLJ1005-x64-0.10.1-certum-signed.zip` from commit
+`f7209ee143f39ae5f0182c23d13eff5404560c14`, with SHA-256
+`e26eaa04cf8884e5b679235362f7b4e07fc2ce3fedbf447d32f912587fb0f5d2`.
+The VM feedback covered the Uninstall Wizard. The exact Windows build and
+display scaling were not reported.
+
+The Release build, all eight tests, WDK INF and GPD validation, and Windows
+signature, timestamp, and catalog checks passed for this package.
+
 ## Original HP driver with Letter selected and A4 loaded — December 5, 2026
 
 The maintainer reported successful physical printing with the original HP
