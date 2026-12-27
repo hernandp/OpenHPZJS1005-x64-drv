@@ -8,7 +8,13 @@
 namespace Lj1005::Alignment {
     inline constexpr DWORD SIGNATURE = 0x35303031; // "1005"
     inline constexpr DWORD ALIGNMENT_DEVMODE_VERSION = 2;
-    inline constexpr DWORD DEVMODE_VERSION = 3;
+    inline constexpr DWORD DEVMODE_VERSION = 4;
+    inline constexpr DWORD MIN_SCALE = 25, MAX_SCALE = 400;
+
+    inline bool ValidScale(DWORD value) {
+        return value >= MIN_SCALE && value <= MAX_SCALE;
+    }
+
     inline constexpr DWORD PLUGIN_VERSION = 0x00010000;
 
     inline constexpr DWORD QUALITY_ECONOMODE = 1 << 0;
@@ -24,11 +30,19 @@ namespace Lj1005::Alignment {
         Units units;
     };
 
+    struct QualityDevMode {
+        OEM_DMEXTRAHEADER header;
+        Shift shift;
+        Units units;
+        DWORD quality;
+    };
+
     struct PrivateDevMode {
         OEM_DMEXTRAHEADER header;
         Shift shift;
         Units units;
         DWORD quality;
+        DWORD scale = 100;
     };
 
     inline PrivateDevMode DefaultDevMode() {
@@ -53,11 +67,19 @@ namespace Lj1005::Alignment {
             shift = saved.shift;
             units = saved.units;
             result.quality = saved.quality & QUALITY_MASK;
+            if (ValidScale(saved.scale))
+                result.scale = saved.scale;
         }
         else if (input) {
             const auto& header = *static_cast<const OEM_DMEXTRAHEADER*>(input);
-            if (header.dwSignature == SIGNATURE && header.dwVersion == ALIGNMENT_DEVMODE_VERSION &&
-                header.dwSize == sizeof(AlignmentDevMode)) {
+            if (header.dwSignature == SIGNATURE && header.dwVersion == 3 && header.dwSize == sizeof(QualityDevMode)) {
+                const auto& saved = *static_cast<const QualityDevMode*>(input);
+                shift = saved.shift;
+                units = saved.units;
+                result.quality = saved.quality & QUALITY_MASK;
+            }
+            else if (header.dwSignature == SIGNATURE && header.dwVersion == ALIGNMENT_DEVMODE_VERSION &&
+                     header.dwSize == sizeof(AlignmentDevMode)) {
                 const auto& saved = *static_cast<const AlignmentDevMode*>(input);
                 shift = saved.shift;
                 units = saved.units;

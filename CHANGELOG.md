@@ -5,6 +5,13 @@ Versions use `major.minor.release`. Windows driver metadata adds a trailing
 public release dates. Earlier entries summarize changes made while that version
 was current; these were development and tester builds.
 
+## 0.11.0 — 2026-12-27
+
+- Added Scale & Align with a synchronized percentage field and slider (25–400%).
+  Alignment corrections retain their physical size. Existing settings upgrade to 100%.
+- Scaling currently acts on rendered pages from the printable top left. XP
+  placement, pagination and physical output still need reference checks.
+
 ## 0.10.1 — 2026-12-14
 
 - Clarify Benteveo's independent status and the scope of HP support in the project and package documentation, the prerequisite wizard's welcome page, and the About Benteveo tab.

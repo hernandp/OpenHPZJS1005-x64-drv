@@ -38,6 +38,8 @@ namespace {
         Lj1005::PageOptions options;
         Lj1005::Alignment::Shift shift;
         PFN_DrvTextOut textOut = nullptr;
+        DWORD scale = 100;
+        bool landscape = false;
         bool blackText = false;
         std::uint32_t outputWidth = 0, outputHeight = 0;
         std::uint32_t originX = 0, originY = 0;
@@ -161,6 +163,8 @@ namespace {
                 const bool letter = dev->pPublicDM->dmPaperSize == DMPAPER_LETTER;
                 const bool draft = dpi == DRAFT_RESOLUTION_DPI;
                 const auto settings = Lj1005::Alignment::ReadDevMode(dev->pOEMDM);
+                d->scale = settings.scale;
+                d->landscape = landscape;
                 d->shift = Lj1005::Alignment::DeviceDots(settings.shift, landscape, dpi);
                 d->options.paper = letter ? LETTER_PAPER : A4_PAPER;
                 d->options.dpi = dpi;
@@ -263,7 +267,7 @@ namespace {
                         return E_FAIL;
                     }
                     auto sheet = Lj1005::PlaceOnSheet(d.raster, d.outputWidth, d.outputHeight, d.originX, d.originY,
-                                                      d.shift.x, d.shift.y);
+                                                      d.shift.x, d.shift.y, d.scale, d.landscape);
                     hr = Spool(dev, Lj1005::EncodePage(sheet, d.options, ++d.page));
                     d.inPage = false;
                 }

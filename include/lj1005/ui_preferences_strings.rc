@@ -2,6 +2,10 @@
 // See LICENSE in the repository root for license terms.
 // Arguments: stable name and ID, English, Spanish, Simplified Chinese.
 
+BENTEVEO_STRING(ScaleAlignTitle, 1622, L"Scale & Align", L"Escala y alineación", L"缩放和对齐")
+BENTEVEO_STRING(ScaleTitle, 1623, L"Scale", L"Escala", L"缩放")
+BENTEVEO_STRING(ScaleLabel, 1624, L"% of normal size", L"% del tamaño normal", L"% 原始大小")
+BENTEVEO_STRING(ScaleRange, 1625, L"Enter a whole number from 25 to 400.", L"Ingresa un número entero de 25 a 400.", L"请输入 25 到 400 之间的整数。")
 BENTEVEO_STRING(AlignmentTitle, 1600, L"Alignment", L"Alineación", L"对齐")
 BENTEVEO_STRING(UnitsLabel, 1601, L"&Units:", L"&Unidades:", L"单位(&U)：")
 BENTEVEO_STRING(HorizontalShift, 1602, L"&Horizontal shift:", L"Desplazamiento &horizontal:", L"水平偏移(&H)：")

@@ -305,6 +305,18 @@ int main() {
                 "Positive shifts clip the right and bottom");
         Require(PlaceOnSheet(marks, 5, 4, 1, 1, 6, -6).pixels == Bytes(4, 0),
                 "Shifting entirely off the sheet produces a blank page");
+        const Raster dot{2, 2, {0x80, 0}};
+        Require(PlaceOnSheet(dot, 6, 4, 0, 0, 1, 1, 200).pixels == Bytes({0, 0x60, 0x60, 0}),
+                "Physical shifts follow scaling");
+        Require(PlaceOnSheet(dot, 2, 2, 0, 0, -3, -3, 400).pixels == Bytes({0x80, 0}),
+                "Clip enlarged output after shifting");
+        Require(PlaceOnSheet(Raster{4, 2, {0x30, 0x30}}, 4, 2, 0, 0, 0, 0, 50, true).pixels == Bytes({0x10, 0}),
+                "Landscape keeps the right edge");
+        Require(PlaceOnSheet(Raster{8, 4, Bytes(4, 0xf0)}, 8, 4, 0, 0, 0, 0, 25).pixels == Bytes({0x80, 0, 0, 0}),
+                "Quarter size reduction");
+        Require(PlaceOnSheet(Raster{1, 1, {0x80}}, 2, 2, 0, 0, 0, 0, 150).pixels == Bytes({0xc0, 0xc0}),
+                "Half-dot rounding stays within source bounds");
+        Rejects([&] { PlaceOnSheet(dot, 2, 2, 0, 0, 0, 0, 401); });
         Bytes elf(54, 0);
         elf[0] = 0x7f;
         elf[1] = 'E';

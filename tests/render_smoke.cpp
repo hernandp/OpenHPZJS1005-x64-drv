@@ -115,14 +115,31 @@ void CheckAlignment(IPrintOemUni& render, const wchar_t* uiPath) {
     if (settings.shift.x || settings.shift.y || settings.units != Alignment::Units::millimeters ||
         settings.quality != Alignment::QUALITY_RET)
         throw std::runtime_error("Incorrect Alignment or Quality defaults");
+    if (settings.scale != 100)
+        throw std::runtime_error("Default scale is not 100%");
+    settings.scale = 125;
     settings.shift = {-200000, 2540};
     settings.units = Alignment::Units::inches;
     settings.quality = Alignment::QUALITY_BLACK_TEXT | Alignment::QUALITY_ECONOMODE;
     dm.pOEMDMIn = &settings;
     Check(render.DevMode(OEMDM_MERGE, &dm), "Renderer merges UI preferences");
-    if (settings.shift.x != -200000 || settings.shift.y != 2540 || settings.units != Alignment::Units::inches ||
+    if (settings.scale != 125 || settings.shift.x != -200000 || settings.shift.y != 2540 ||
+        settings.units != Alignment::Units::inches ||
         settings.quality != (Alignment::QUALITY_BLACK_TEXT | Alignment::QUALITY_ECONOMODE))
         throw std::runtime_error("Alignment or Quality preferences lost during merge");
+    for (DWORD scale : {0u, 24u, 25u, 400u, 401u, 0xffffffffu}) {
+        settings.scale = scale;
+        Check(render.DevMode(OEMDM_MERGE, &dm), "Merge scale");
+        if (settings.scale != (scale == 25 || scale == 400 ? scale : 100))
+            throw std::runtime_error("Invalid scale normalization");
+    }
+    Alignment::QualityDevMode v3{
+        {sizeof(v3), Alignment::SIGNATURE, 3}, settings.shift, settings.units, settings.quality};
+    dm.pOEMDMIn = &v3;
+    Check(render.DevMode(OEMDM_CONVERT, &dm), "Upgrade v3 settings");
+    if (settings.scale != 100 || settings.shift.x != v3.shift.x || settings.shift.y != v3.shift.y ||
+        settings.units != v3.units || settings.quality != v3.quality)
+        throw std::runtime_error("Lost v3 preferences");
     Alignment::AlignmentDevMode legacy{
         {sizeof(legacy), Alignment::SIGNATURE, 2}, {1270, -2540}, Alignment::Units::inches};
     dm.pOEMDMIn = &legacy;
@@ -171,62 +188,78 @@ namespace {
         const auto textOut = reinterpret_cast<PFN_DrvTextOut>(hooks.pdrvfn[0].pfn);
         capture.bytes.clear();
         INT result = 0;
-        for (const bool letter : {false, true}) {
-            DEVMODEW publicDm{};
-            publicDm.dmPaperSize = letter ? DMPAPER_LETTER : DMPAPER_A4;
-            publicDm.dmOrientation = letter ? DMORIENT_LANDSCAPE : DMORIENT_PORTRAIT;
-            auto settings = Alignment::DefaultDevMode();
-            if (letter) {
-                settings.quality =
-                    Alignment::QUALITY_BLACK_TEXT | Alignment::QUALITY_LIGHTER_HALFTONE | Alignment::QUALITY_ECONOMODE;
-                settings.shift = {2540, 0};
+        for (DWORD scale : {200u, 50u, 100u})
+            for (const bool letter : {false, true}) {
+                DEVMODEW publicDm{};
+                publicDm.dmPaperSize = letter ? DMPAPER_LETTER : DMPAPER_A4;
+                publicDm.dmOrientation = letter ? DMORIENT_LANDSCAPE : DMORIENT_PORTRAIT;
+                auto settings = Alignment::DefaultDevMode();
+                settings.scale = scale;
+                if (letter) {
+                    settings.quality = Alignment::QUALITY_BLACK_TEXT | Alignment::QUALITY_LIGHTER_HALFTONE |
+                                       Alignment::QUALITY_ECONOMODE;
+                    settings.shift = {2540, 0};
+                }
+                DEVOBJ dev{};
+                dev.pPublicDM = &publicDm;
+                dev.pOEMDM = &settings;
+                GDIINFO info{};
+                info.ulLogPixelsX = info.ulLogPixelsY = 300;
+                info.ulHorzRes = letter ? 3198 : 2368;
+                info.ulVertRes = letter ? 2432 : 3409;
+                info.ptlPhysOffset = letter ? POINTL{51, 51} : POINTL{48, 48};
+                Check(render.EnablePDEV(&dev, nullptr, 0, nullptr, sizeof(info), &info, 0, nullptr, &original,
+                                        &dev.pdevOEM),
+                      "Enable 300 dpi PDEV");
+                if (info.flHTFlags != (letter ? HT_FLAG_HIGH_INK_ABSORPTION : 0))
+                    throw std::runtime_error("Lighter halftoning must only change GDI when selected");
+                SURFOBJ surface{};
+                surface.dhpdev = reinterpret_cast<DHPDEV>(&dev);
+                BRUSHOBJ foreground{1, nullptr, 0};
+                BRUSHOBJ background{1, nullptr, 0};
+                if (!textOut(&surface, nullptr, nullptr, nullptr, nullptr, nullptr, &foreground, &background, nullptr,
+                             0) ||
+                    glyphColor != (letter ? 0u : 1u) || foreground.iSolidColor != 1 || opaqueColor != 1)
+                    throw std::runtime_error("Black text must only replace the foreground glyph brush when selected");
+                Check(render.CommandCallback(&dev, 1, 0, nullptr, &result), "Start 300 dpi document");
+                Check(render.CommandCallback(&dev, 2, 0, nullptr, &result), "Start 300 dpi page");
+                DWORD destY = 40; // 20 raster rows in 600 dpi master units.
+                Check(render.CommandCallback(&dev, 6, 1, &destY, &result), "Move to 300 dpi row");
+                Lj1005::Bytes row((letter ? 2432 : 2368) / 8, 0);
+                if (scale == 100)
+                    row.front() = 0x80;
+                else
+                    row[letter ? row.size() - 1 : 0] = letter ? 0x03 : 0xc0;
+                Check(render.FilterGraphics(&dev, row.data(), static_cast<DWORD>(row.size())), "Feed 300 dpi row");
+                if (scale == 50)
+                    Check(render.FilterGraphics(&dev, row.data(), static_cast<DWORD>(row.size())), "Feed second row");
+                Check(render.CommandCallback(&dev, 3, 0, nullptr, &result), "End 300 dpi page");
+                Check(render.CommandCallback(&dev, 4, 0, nullptr, &result), "End 300 dpi document");
+                Check(render.DisablePDEV(&dev), "Disable 300 dpi PDEV");
+                const auto pages = Lj1005::DecodeJob(capture.bytes);
+                const std::uint32_t width = letter ? 2432 : 2368;
+                const std::uint32_t height = letter ? 3198 : 3409;
+                Lj1005::Raster expected{width, height, Lj1005::Bytes(std::size_t(width / 8) * height, 0)};
+                const auto stride = width / 8;
+                const auto offset = letter ? 30u : 0u;
+                if (scale == 100)
+                    expected.pixels[stride * (20 + offset)] = 0x80;
+                else if (scale == 50)
+                    expected.pixels[stride * (10 + offset) + (letter ? stride - 1 : 0)] = letter ? 0x01 : 0x80;
+                else
+                    for (auto y : {40u, 41u})
+                        expected.pixels[stride * (y + offset) + (letter ? stride - 1 : 0)] = letter ? 0x0f : 0xf0;
+                Lj1005::PageOptions options;
+                options.paper = letter ? 1 : 9;
+                options.dpi = 300;
+                options.economode = letter;
+                options.ret = !letter;
+                if (pages.size() != 1 || pages.front().width != width || pages.front().height != height ||
+                    capture.bytes != Lj1005::EncodeJob(expected, options))
+                    throw std::runtime_error("300 dpi raster geometry, shift or ZJS quality options mismatch");
+                Lj1005::ValidatePrintJob(capture.bytes);
+                capture.bytes.clear();
             }
-            DEVOBJ dev{};
-            dev.pPublicDM = &publicDm;
-            dev.pOEMDM = &settings;
-            GDIINFO info{};
-            info.ulLogPixelsX = info.ulLogPixelsY = 300;
-            info.ulHorzRes = letter ? 3198 : 2368;
-            info.ulVertRes = letter ? 2432 : 3409;
-            info.ptlPhysOffset = letter ? POINTL{51, 51} : POINTL{48, 48};
-            Check(
-                render.EnablePDEV(&dev, nullptr, 0, nullptr, sizeof(info), &info, 0, nullptr, &original, &dev.pdevOEM),
-                "Enable 300 dpi PDEV");
-            if (info.flHTFlags != (letter ? HT_FLAG_HIGH_INK_ABSORPTION : 0))
-                throw std::runtime_error("Lighter halftoning must only change GDI when selected");
-            SURFOBJ surface{};
-            surface.dhpdev = reinterpret_cast<DHPDEV>(&dev);
-            BRUSHOBJ foreground{1, nullptr, 0};
-            BRUSHOBJ background{1, nullptr, 0};
-            if (!textOut(&surface, nullptr, nullptr, nullptr, nullptr, nullptr, &foreground, &background, nullptr, 0) ||
-                glyphColor != (letter ? 0u : 1u) || foreground.iSolidColor != 1 || opaqueColor != 1)
-                throw std::runtime_error("Black text must only replace the foreground glyph brush when selected");
-            Check(render.CommandCallback(&dev, 1, 0, nullptr, &result), "Start 300 dpi document");
-            Check(render.CommandCallback(&dev, 2, 0, nullptr, &result), "Start 300 dpi page");
-            DWORD destY = 40; // 20 raster rows in 600 dpi master units.
-            Check(render.CommandCallback(&dev, 6, 1, &destY, &result), "Move to 300 dpi row");
-            Lj1005::Bytes row((letter ? 2432 : 2368) / 8, 0);
-            row.front() = 0x80;
-            Check(render.FilterGraphics(&dev, row.data(), static_cast<DWORD>(row.size())), "Feed 300 dpi row");
-            Check(render.CommandCallback(&dev, 3, 0, nullptr, &result), "End 300 dpi page");
-            Check(render.CommandCallback(&dev, 4, 0, nullptr, &result), "End 300 dpi document");
-            Check(render.DisablePDEV(&dev), "Disable 300 dpi PDEV");
-            const auto pages = Lj1005::DecodeJob(capture.bytes);
-            const std::uint32_t width = letter ? 2432 : 2368;
-            const std::uint32_t height = letter ? 3198 : 3409;
-            Lj1005::Raster expected{width, height, Lj1005::Bytes(std::size_t(width / 8) * height, 0)};
-            expected.pixels[std::size_t(width / 8) * (letter ? 50 : 20)] = 0x80;
-            Lj1005::PageOptions options;
-            options.paper = letter ? 1 : 9;
-            options.dpi = 300;
-            options.economode = letter;
-            options.ret = !letter;
-            if (pages.size() != 1 || pages.front().width != width || pages.front().height != height ||
-                capture.bytes != Lj1005::EncodeJob(expected, options))
-                throw std::runtime_error("300 dpi raster geometry, shift or ZJS quality options mismatch");
-            Lj1005::ValidatePrintJob(capture.bytes);
-            capture.bytes.clear();
-        }
     }
 }
 
