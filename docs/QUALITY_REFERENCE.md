@@ -37,6 +37,36 @@ Wait for each file to finish writing. Save the probe's console output, including
 DPI and printable geometry. Note any checkbox the HP driver changes or disables
 automatically. Zip the seven PRNs and the notes for comparison.
 
+## Scale & Align reference (0.11.0)
+
+The XP A4 portrait captures use 600 dpi, REt on and the same fixture at
+three percentages. Each PRN contains one 4736 × 6817 raster at 600 dpi.
+Coordinates below start at the printable origin. The ruler ends are inclusive.
+
+| Scale | XP logical DPI | Physical pixels | Printable pixels | Offset X/Y | Ruler row | Ruler X |
+| --- | ---: | --- | --- | ---: | ---: | --- |
+| 50% | 300 | 2480 × 3508 | 2381 × 3409 | 50 | 1205 | 118–1299 |
+| 100% | 600 | 4961 × 7016 | 4736 × 6817 | 99 | 2409 | 236–2598 |
+| 200% | 1200 | 9921 × 14031 | 9524 × 13635 | 198 | 4819 | 472–4735 (clipped) |
+
+The renderer saves the physical DPI and row pitch before updating GDIINFO.
+At 100% the existing A4 GPD still reports 4960 × 7016, 4770 × 6826
+printable and a 95-dot offset. The x64 driver retains the full A4 sheet
+at 600 dpi. Subtract its physical origin before comparing ruler positions.
+
+The render_com test draws the ruler with the returned logical DPI in a GDI
+memory DC and passes the physical row to the renderer DLL. Its encoded output
+matches the three ruler spans above. A separate memory DC run of the full
+fixture matched black text bounds at 50% and 200%. Halftones and the default
+font used for the ruler caption differed. Memory DC results cannot verify
+Unidrv banding, printer font selection or pagination.
+
+For installed validation, repeat the three captures on a Benteveo FILE:
+queue with zero alignment and compare GetDeviceCaps, decoded ruler positions
+and clipping. Check that Unidrv accepts the logical metrics while continuing
+to deliver physical scanlines. Test multipage text for reflow. Letter,
+landscape and draft scaling still need XP comparisons.
+
 ## Rebuild and compare
 
 From an x86 MSVC tools prompt in the repository root, build the XP-targeted

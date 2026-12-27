@@ -9,8 +9,9 @@ was current; these were development and tester builds.
 
 - Added Scale & Align with a synchronized percentage field and slider (25–400%).
   Alignment corrections retain their physical size. Existing settings upgrade to 100%.
-- Scaling currently acts on rendered pages from the printable top left. XP
-  placement, pagination and physical output still need reference checks.
+- Scale GDI page metrics before rendering and retain the physical output DPI.
+  A4 ruler geometry matches XP at 50% and 200% in the renderer harness.
+  Installed queue behavior, pagination and physical output still need verification.
 
 ## 0.10.1 — 2026-12-14
 

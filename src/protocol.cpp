@@ -214,9 +214,7 @@ namespace Lj1005 {
     }
 
     Raster PlaceOnSheet(const Raster& r, std::uint32_t width, std::uint32_t height, std::uint32_t x, std::uint32_t y,
-                        std::int32_t shiftX, std::int32_t shiftY, std::uint32_t scale, bool landscape) {
-        if (scale < 25 || scale > 400)
-            throw std::invalid_argument("Scale must be 25 through 400 percent");
+                        std::int32_t shiftX, std::int32_t shiftY) {
         ValidateRaster(r);
         const auto size = RasterSize(width, height);
         if (x > width || y > height || r.width > width - x || r.height > height - y)
@@ -224,50 +222,6 @@ namespace Lj1005 {
         Raster sheet{width, height, Bytes(size, 0)};
         const auto fromStride = (r.width + 7) / 8, toStride = (width + 7) / 8;
         const auto left = std::int64_t(x) + shiftX, top = std::int64_t(y) + shiftY;
-        if (scale != 100) {
-            // Work in hundredths of a destination dot. Never allocate the enlarged page.
-            const auto scaled = [scale](std::int64_t n) {
-                return (n * scale + 50) / 100;
-            };
-            const auto cols = scaled(r.width), rows = scaled(r.height);
-            // LANDSCAPE_CC270 maps the logical top left to the device top right.
-            const auto start = left + (landscape ? r.width - cols : 0);
-            const auto endRow = std::min(rows, height - top), endCol = std::min(cols, width - start);
-            for (auto row = std::max<std::int64_t>(0, -top); row < endRow; ++row) {
-                // Stagger the threshold so thin vertical strokes survive reduction.
-                int residual = static_cast<int>((row * 3750 + 5000) % 10000) - 5000;
-                for (auto col = std::max<std::int64_t>(0, -start); col < endCol; ++col) {
-                    const auto u = col * 100, v = row * 100;
-                    const auto black = [&](std::int64_t sx, std::int64_t sy) {
-                        return r.pixels[std::size_t(sy) * fromStride + sx / 8] & (0x80u >> (sx % 8));
-                    };
-                    if (scale > 100) {
-                        if (!black((u + 49) / scale, (v + 49) / scale))
-                            continue;
-                    }
-                    else {
-                        // Integrate black area over the source footprint and carry rounding
-                        // error along the scanline to preserve average halftone density.
-                        for (auto sy = v / scale; sy < r.height && sy * scale < v + 100; ++sy) {
-                            const auto dy = std::min(v + 100, (sy + 1) * scale) - std::max(v, sy * scale);
-                            for (auto sx = u / scale; sx < r.width && sx * scale < u + 100; ++sx) {
-                                if (black(sx, sy)) {
-                                    const auto dx = std::min(u + 100, (sx + 1) * scale) - std::max(u, sx * scale);
-                                    residual += static_cast<int>(dx * dy);
-                                }
-                            }
-                        }
-                        if (residual < 5000)
-                            continue;
-                        residual -= 10000;
-                    }
-                    const auto dest = col + start;
-                    sheet.pixels[std::size_t(row + top) * toStride + dest / 8] |=
-                        static_cast<std::uint8_t>(0x80u >> (dest % 8));
-                }
-            }
-            return sheet;
-        }
         const auto firstRow = std::max<std::int64_t>(0, -top), lastRow = std::min<std::int64_t>(r.height, height - top);
         const auto firstCol = std::max<std::int64_t>(0, -left), lastCol = std::min<std::int64_t>(r.width, width - left);
         for (auto row = firstRow; row < lastRow; ++row)

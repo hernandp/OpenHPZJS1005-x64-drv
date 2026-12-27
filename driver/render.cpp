@@ -31,15 +31,36 @@ namespace {
     constexpr DWORD SET_COLUMN_COMMAND = 5;
     constexpr DWORD SET_ROW_COMMAND = 6;
     constexpr std::size_t SCANLINE_ALIGNMENT_BYTES = 4;
+    constexpr std::size_t XP_A4_ROW_BYTES = 4736 / 8;
+    constexpr std::uint32_t XP_A4_ROWS = 6817;
     constexpr ULONG BLACK_PALETTE_INDEX = 0; // GDI monochrome surface palette.
+
+    // Keep physical scanlines separate from application metrics. Round each dimension
+    // independently from paper units to avoid multiplying pixel rounding errors.
+    void ScaleMetrics(GDIINFO& info, DWORD scale, bool letter, bool landscape) {
+        const ULONG dpi = info.ulLogPixelsX * scale / 100;
+        const auto dots = [dpi](ULONG tenthsMm) {
+            return LONG((tenthsMm * dpi + 127) / 254);
+        };
+        const LONG width = letter ? dots(2159) : dots(2100);
+        const LONG height = letter ? dots(2794) : dots(2970);
+        // Letter uses the GPD's 0.17 inch margins. A4 XP captures use 4.2 mm.
+        const LONG margin = letter ? LONG((17 * dpi + 50) / 100) : dots(42);
+        const ULONG printableWidth = letter ? width - 2 * margin : dots(2016);
+        const ULONG printableHeight = letter ? height - 2 * margin : dots(2886);
+        info.ulLogPixelsX = info.ulLogPixelsY = dpi;
+        info.szlPhysSize = landscape ? SIZEL{height, width} : SIZEL{width, height};
+        info.ptlPhysOffset = {margin, margin};
+        info.ulHorzRes = landscape ? printableHeight : printableWidth;
+        info.ulVertRes = landscape ? printableWidth : printableHeight;
+    }
 
     struct Device {
         Lj1005::Raster raster;
         Lj1005::PageOptions options;
         Lj1005::Alignment::Shift shift;
         PFN_DrvTextOut textOut = nullptr;
-        DWORD scale = 100;
-        bool landscape = false;
+        bool clipScaledA4 = false;
         bool blackText = false;
         std::uint32_t outputWidth = 0, outputHeight = 0;
         std::uint32_t originX = 0, originY = 0;
@@ -163,8 +184,7 @@ namespace {
                 const bool letter = dev->pPublicDM->dmPaperSize == DMPAPER_LETTER;
                 const bool draft = dpi == DRAFT_RESOLUTION_DPI;
                 const auto settings = Lj1005::Alignment::ReadDevMode(dev->pOEMDM);
-                d->scale = settings.scale;
-                d->landscape = landscape;
+                d->clipScaledA4 = !draft && !letter && settings.scale != 100;
                 d->shift = Lj1005::Alignment::DeviceDots(settings.shift, landscape, dpi);
                 d->options.paper = letter ? LETTER_PAPER : A4_PAPER;
                 d->options.dpi = dpi;
@@ -191,6 +211,9 @@ namespace {
                     d->originX = static_cast<std::uint32_t>(std::max<LONG>(0, info->ptlPhysOffset.x));
                     d->originY = static_cast<std::uint32_t>(std::max<LONG>(0, info->ptlPhysOffset.y));
                 }
+                // All physical values above must be captured before changing GDI's view.
+                if (settings.scale != 100)
+                    ScaleMetrics(*info, settings.scale, letter, landscape);
                 // MaxCopies=1: Unidrv performs copy expansion, keeping document ordering consistent.
                 *out = static_cast<PDEVOEM>(d.release());
                 return S_OK;
@@ -267,7 +290,7 @@ namespace {
                         return E_FAIL;
                     }
                     auto sheet = Lj1005::PlaceOnSheet(d.raster, d.outputWidth, d.outputHeight, d.originX, d.originY,
-                                                      d.shift.x, d.shift.y, d.scale, d.landscape);
+                                                      d.shift.x, d.shift.y);
                     hr = Spool(dev, Lj1005::EncodePage(sheet, d.options, ++d.page));
                     d.inPage = false;
                 }
@@ -317,7 +340,13 @@ namespace {
                 d.failed = true;
                 return E_FAIL;
             }
-            std::memcpy(d.raster.pixels.data() + std::size_t(d.row++) * stride, data, stride);
+            // XP's 600 dpi A4 printable window is narrower than our full-sheet
+            // GPD. Clip before applying alignment, without changing the input pitch.
+            const auto row = d.row++;
+            if (!d.clipScaledA4 || row < XP_A4_ROWS) {
+                const auto bytes = d.clipScaledA4 ? std::min<std::size_t>(stride, XP_A4_ROW_BYTES) : stride;
+                std::memcpy(d.raster.pixels.data() + std::size_t(row) * stride, data, bytes);
+            }
             return S_OK;
         }
 
