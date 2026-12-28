@@ -1,0 +1,78 @@
+Benteveo 0.11.0 extended scale checks
+=====================================
+
+Use the XP kit with the original HP driver and the Win10 kit with the
+existing 0.11.0 GDIINFO build (a7f964c). No driver installation is included.
+Copy the entire appropriate kit to a writable local folder C:\Scale0110
+inside each VM. Use a new folder, since the Win10 kit contains lj1005.exe
+and its presence selects Windows 10 validation and alignment tests.
+
+FILE: captures
+--------------
+
+In Printer Properties > Ports check that the test printer uses FILE:.
+No USB connection is needed. Open Command Prompt and run:
+
+    cd /d C:\Scale0110
+    Capture-Scales.cmd
+
+Defaults are "HP LaserJet 1005 File QA" on XP and "Benteveo Scale QA" on
+Windows 10. For any different name pass it as the first argument, e.g.
+
+    Capture-Scales.cmd "My HP File Printer"
+
+Before each job the console shows the required settings. Press a key, then
+set them manually in the driver dialog. 025 means 25% and 050 means 50%.
+Use one copy, one page per sheet, simplex, plain paper, REt on, other
+quality options off where available. Disable fit-to-page. Set scale under
+Cambio de escala on XP or Scale & Align on Win10. On Win10 choose mm.
+Press OK. Wait for the next prompt. If settings reset, reselect them.
+
+Case name       Paper   Orientation  Quality   Scale order     X/Y (mm)
+a4              A4      Portrait     600 dpi   100 50 200 25 400   0/0
+landscape       A4      Landscape    600 dpi   100 50 200          0/0
+letter          Letter  Portrait     600 dpi   100 50 200          0/0
+draft           A4      Portrait     300 dpi   100 50 200          0/0
+flow            A4      Portrait     600 dpi   100 50 200          0/0
+Win10 only
+shift           A4      Portrait     600 dpi   100 50 200         +5/-5
+rotate          A4      Landscape    600 dpi   50                 -5/+5
+
+Use the listed quality setting even when the logged logical DPI differs.
+Expected logical DPI = quality DPI x scale / 100. Keep unexpected results.
+A short horizontal 20 mm ruler sits above the regular fixture for 400%.
+Flow jobs print 80 numbered paragraphs to FILE: and log line boundaries
+and page breaks. Their page count depends on the driver and font metrics.
+
+The probe checks the ZjStream end record for up to 120 seconds. The Win10
+script also validates the stream. Keep any partial files if a job fails.
+To repeat just one case, use the exact queue and case name, e.g.
+
+    Capture-Scales.cmd "HP LaserJet 1005 File QA" draft-050
+    Capture-Scales.cmd "Benteveo Scale QA" rotate-050
+
+Every invocation writes a new Results-* directory. Return the whole
+directory including logs. Expect 17 PRN/TXT pairs on XP and 21 on Win10.
+Keep repeat folders separate. Host destination folders:
+    C:\src\HPLJ1005x64\artifacts\scale-align-xp\extended
+    C:\src\HPLJ1005x64\artifacts\scale-align-win10\extended
+
+Optional physical test
+----------------------
+
+PrintRuler.exe is separate. Capture-Scales.cmd never calls it.
+Connect the printer to one VM at a time. Use a working physical queue
+for the correct driver. Load A4. Run PrintRuler.exe, select the USB
+printer and open Preferences. Use A4 portrait, 600 dpi, one copy, zero
+shift and 100%. Click Print, check the queue in the second dialog and
+confirm Yes to submit one sheet. Repeat at 50% and 200%. Optionally run
+25% and 400%. Measure between the centers of the vertical ticks.
+
+Scale           25%     50%     100%    200%    400%
+Length (mm)      5       10       20      40      80
+
+For a physical alignment check repeat 50% and 200% on Win10 with +5 mm
+horizontal and -5 mm vertical. Compare with each unshifted sheet at the
+same scale. Expect 5 mm right and 5 mm up without changing ruler length.
+Record OS, scale, shifts, tick spacing and the first tick's distance from
+the top and left edges. Return measurements with the results.

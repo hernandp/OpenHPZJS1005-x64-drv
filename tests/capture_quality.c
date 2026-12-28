@@ -95,7 +95,116 @@ static BOOL IsFileQueue(HANDLE printer) {
     return fileQueue;
 }
 
-static BOOL OpenPreferences(wchar_t* name, BOOL prompt, HDC* dc) {
+typedef struct {
+    int paper, orientation, dpi, percent;
+    BOOL flow;
+} ScaleCase;
+
+// A short ruler remains visible even at 400%. Use a separate mapping so
+// the established quality fixture keeps its original drawing coordinates.
+static BOOL DrawRuler(HDC dc) {
+    const int state = SaveDC(dc);
+    if (!state)
+        return FALSE;
+    const BOOL ok = SetMapMode(dc, MM_ANISOTROPIC) &&
+                    SetWindowExtEx(dc, 254, 254, NULL) &&
+                    SetViewportExtEx(dc, GetDeviceCaps(dc, LOGPIXELSX), GetDeviceCaps(dc, LOGPIXELSY), NULL) &&
+                    MoveToEx(dc, 100, 60, NULL) && LineTo(dc, 100, 80) &&
+                    LineTo(dc, 300, 80) && LineTo(dc, 300, 60);
+    return RestoreDC(dc, state) && ok;
+}
+
+// Let the reported device metrics determine line breaks and page breaks.
+// Log the source paragraph and character at every break, including clipped text.
+static BOOL DrawFlow(HDC dc) {
+    const int dx = GetDeviceCaps(dc, LOGPIXELSX), dy = GetDeviceCaps(dc, LOGPIXELSY);
+    const int x = MulDiv(dx, 10, 25), top = MulDiv(dy, 10, 25);
+    const int width = GetDeviceCaps(dc, HORZRES) - 2 * x;
+    const int bottom = GetDeviceCaps(dc, VERTRES) - top;
+    const int step = MulDiv(dy, 14, 72);
+    if (width <= 0 || step <= 0 || bottom < top + step)
+        return FALSE;
+    HFONT font = CreateFontW(-MulDiv(dy, 11, 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, ANSI_CHARSET,
+                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH, L"Arial");
+    if (!font)
+        return FALSE;
+    BOOL ok = TRUE;
+    int page = 0, y = bottom;
+    HGDIOBJ old = NULL;
+    wchar_t line[200], log[128];
+    for (int p = 1; ok && p <= 80; ++p) {
+        const int length = wsprintfW(line, L"%02d. The quick brown fox jumps over the lazy dog. "
+                                            L"Scale and alignment test 0123456789. Check the last word on each line.", p);
+        for (int at = 0; ok && at < length;) {
+            if (y + step > bottom) {
+                if (old) {
+                    SelectObject(dc, old);
+                    old = NULL;
+                    if (EndPage(dc) <= 0) {
+                        ok = FALSE;
+                        break;
+                    }
+                }
+                if (++page > 12 || StartPage(dc) <= 0 || !(old = SelectObject(dc, font))) {
+                    ok = FALSE;
+                    break;
+                }
+                y = top;
+            }
+            SIZE extent;
+            int fit = 0;
+            if (!GetTextExtentExPointW(dc, line + at, length - at, width, &fit, NULL, &extent) || fit <= 0) {
+                ok = FALSE;
+                break;
+            }
+            if (at + fit < length) {
+                int split = fit;
+                while (split > 0 && line[at + split - 1] != L' ')
+                    --split;
+                if (split)
+                    fit = split;
+            }
+            wsprintfW(log, L"Page %d y=%d paragraph=%d chars=%d..%d\r\n", page, y, p, at, at + fit - 1);
+            Report(log);
+            ok = TextOutW(dc, x, y, line + at, fit);
+            at += fit;
+            y += step;
+        }
+    }
+    if (old) {
+        SelectObject(dc, old);
+        if (ok)
+            ok = EndPage(dc) > 0;
+    }
+    DeleteObject(font);
+    wsprintfW(log, L"Pages requested: %d\r\n", page);
+    Report(log);
+    return ok;
+}
+
+static BOOL WaitForJob(const wchar_t* path) {
+    // Both the original XP and x64 drivers terminate their ZjStream with END_DOC.
+    const BYTE end[16] = {0,0,0,16,0,0,0,1,0,0,0,0,0,0,'Z','Z'};
+    for (int attempt = 0; attempt < 240; ++attempt) {
+        HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        if (file != INVALID_HANDLE_VALUE) {
+            BYTE tail[16];
+            DWORD bytes = 0;
+            BOOL ok = SetFilePointer(file, -16, NULL, FILE_END) != INVALID_SET_FILE_POINTER &&
+                      ReadFile(file, tail, sizeof(tail), &bytes, NULL) && bytes == sizeof(tail);
+            CloseHandle(file);
+            for (int i = 0; ok && i < 16; ++i)
+                ok = tail[i] == end[i];
+            if (ok)
+                return TRUE;
+        }
+        Sleep(500);
+    }
+    Report(L"Missing or incomplete ZjStream after 120 seconds. Keep this log and inspect the queue.\r\n");
+    return FALSE;
+}
+
+static BOOL OpenPreferences(wchar_t* name, BOOL prompt, HDC* dc, const ScaleCase* test) {
     HANDLE printer;
     if (!OpenPrinterW(name, &printer, NULL)) {
         ReportResult(L"OpenPrinterW", 0, GetLastError());
@@ -136,15 +245,23 @@ static BOOL OpenPreferences(wchar_t* name, BOOL prompt, HDC* dc) {
                     Report(message);
                     accepted = TRUE;
                 }
-                else if (mode->dmOrientation != DMORIENT_PORTRAIT ||
+                else if (mode->dmOrientation != (test ? test->orientation : DMORIENT_PORTRAIT) ||
+                         (test && mode->dmPaperSize != test->paper) ||
                          ((mode->dmFields & DM_COPIES) && mode->dmCopies != 1)) {
-                    Report(L"Select portrait and one copy for the capture. No job was submitted.\r\n");
+                    Report(L"Check paper, orientation and one copy. No job was submitted.\r\n");
                 }
                 else if (!IsFileQueue(printer)) {
                     Report(L"The queue no longer uses FILE:. No job was submitted.\r\n");
                 }
                 else {
                     SetLastError(ERROR_SUCCESS);
+                    if (test) {
+                        wchar_t msg[180];
+                        wsprintfW(msg, L"Selected paper=%d orientation=%d quality=%d yResolution=%d. Requested %d dpi %d%%.\r\n",
+                                  mode->dmPaperSize, mode->dmOrientation, mode->dmPrintQuality,
+                                  mode->dmYResolution, test->dpi, test->percent);
+                        Report(msg);
+                    }
                     *dc = CreateDCW(L"WINSPOOL", name, NULL, mode);
                     if (!*dc)
                         ReportResult(L"CreateDCW", 0, GetLastError());
@@ -158,7 +275,7 @@ static BOOL OpenPreferences(wchar_t* name, BOOL prompt, HDC* dc) {
     return accepted;
 }
 
-static BOOL Capture(wchar_t* printer, const wchar_t* filename, BOOL prompt) {
+static BOOL Capture(wchar_t* printer, const wchar_t* filename, BOOL prompt, const ScaleCase* test) {
     wchar_t output[MAX_PATH];
     const DWORD length = GetFullPathNameW(filename, ARRAYSIZE(output), output, NULL);
     if (length < 5 || length >= ARRAYSIZE(output) || lstrcmpiW(output + length - 4, L".prn") != 0 ||
@@ -168,7 +285,7 @@ static BOOL Capture(wchar_t* printer, const wchar_t* filename, BOOL prompt) {
     }
 
     HDC dc = NULL;
-    if (!OpenPreferences(printer, prompt, &dc))
+    if (!OpenPreferences(printer, prompt, &dc, test))
         return FALSE;
     wchar_t geometry[256];
     wsprintfW(geometry, L"DPI: %d x %d\r\nPhysical: %d x %d\r\nPrintable: %d x %d\r\nOrigin: %d, %d\r\n",
@@ -176,33 +293,64 @@ static BOOL Capture(wchar_t* printer, const wchar_t* filename, BOOL prompt) {
               GetDeviceCaps(dc, PHYSICALHEIGHT), GetDeviceCaps(dc, HORZRES), GetDeviceCaps(dc, VERTRES),
               GetDeviceCaps(dc, PHYSICALOFFSETX), GetDeviceCaps(dc, PHYSICALOFFSETY));
     Report(geometry);
+    if (test && (GetDeviceCaps(dc, LOGPIXELSX) != test->dpi * test->percent / 100 ||
+                 GetDeviceCaps(dc, LOGPIXELSY) != test->dpi * test->percent / 100))
+        Report(L"WARNING: unexpected logical DPI. Keep this result and check the selected settings.\r\n");
     const DOCINFOW doc = {sizeof(doc), L"Benteveo Quality fixture", output, NULL, 0};
     BOOL saved = FALSE;
     if (StartDocW(dc, &doc) > 0) {
-        if (StartPage(dc) > 0 && DrawPage(dc) && EndPage(dc) > 0)
+        const BOOL drawn = test && test->flow ? DrawFlow(dc)
+            : StartPage(dc) > 0 && (!test || DrawRuler(dc)) && DrawPage(dc) && EndPage(dc) > 0;
+        if (drawn)
             saved = EndDoc(dc) > 0;
         if (!saved)
             AbortDoc(dc);
     }
     DeleteDC(dc);
+    if (test && saved) {
+        Report(L"Submitted to FILE:. Waiting for the complete print stream.\r\n");
+        return WaitForJob(output);
+    }
     Report(saved ? L"Submitted one page to the FILE: queue. Wait for the .prn to finish writing.\r\n"
                  : L"File capture failed. Check the FILE: queue.\r\n");
     return saved;
 }
 
 // No CRT dependency so the x86 probe can run on XP without a redistributable.
+static int Choice(const wchar_t* value, const wchar_t* first, const wchar_t* second, int a, int b) {
+    return !lstrcmpiW(value, first) ? a : !lstrcmpiW(value, second) ? b : 0;
+}
+
 void __cdecl CaptureQualityEntry(void) {
     int count = 0;
     wchar_t** args = CommandLineToArgvW(GetCommandLineW(), &count);
-    const BOOL savedDefaults = args && count == 4 && lstrcmpiW(args[3], L"/DEFAULTS") == 0;
-    if (!args || (count != 3 && !savedDefaults) || (savedDefaults && lstrcmpiW(args[2], L"/CHECK") == 0)) {
-        if (args)
-            LocalFree(args);
-        Report(L"Usage: CaptureQuality.exe \"FILE: printer name\" {output.prn [/DEFAULTS] | /CHECK}\r\n");
+    const BOOL defaults = args && count == 4 && !lstrcmpiW(args[3], L"/DEFAULTS");
+    const BOOL check = args && count >= 3 && !lstrcmpiW(args[2], L"/CHECK");
+    ScaleCase test = {0};
+    BOOL valid = args && (count == 3 || (defaults && !check));
+    if (args && count == 8 && !check) {
+        test.flow = !lstrcmpiW(args[3], L"/FLOW");
+        test.paper = Choice(args[4], L"A4", L"Letter", DMPAPER_A4, DMPAPER_LETTER);
+        test.orientation = Choice(args[5], L"Portrait", L"Landscape", DMORIENT_PORTRAIT, DMORIENT_LANDSCAPE);
+        test.dpi = Choice(args[6], L"300", L"600", 300, 600);
+        for (const wchar_t* p = args[7]; *p && test.percent <= 400; ++p) {
+            if (*p < L'0' || *p > L'9') {
+                test.percent = 0;
+                break;
+            }
+            test.percent = test.percent * 10 + (*p - L'0');
+        }
+        valid = (test.flow || !lstrcmpiW(args[3], L"/SCALE")) && test.paper && test.orientation &&
+                test.dpi && test.percent >= 25 && test.percent <= 400;
+    }
+    if (!valid) {
+        Report(L"Usage: CaptureQuality.exe \"FILE: printer name\" {output.prn [/DEFAULTS] | /CHECK}\r\n"
+               L"Or: CaptureQuality.exe \"FILE: printer name\" output.prn /SCALE|/FLOW A4|Letter "
+               L"Portrait|Landscape 300|600 percent\r\n");
         ExitProcess(2);
     }
-    const BOOL saved = lstrcmpiW(args[2], L"/CHECK") == 0 ? OpenPreferences(args[1], TRUE, NULL)
-                                                         : Capture(args[1], args[2], !savedDefaults);
+    const BOOL saved = check ? OpenPreferences(args[1], TRUE, NULL, NULL)
+                             : Capture(args[1], args[2], !defaults, count == 8 ? &test : NULL);
     LocalFree(args);
     ExitProcess(saved ? 0 : 1);
 }
