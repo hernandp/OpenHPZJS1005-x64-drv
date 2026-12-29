@@ -269,6 +269,49 @@ namespace {
         }
     }
 
+    void CheckLandscapeClip(IPrintOemUni& render, Capture& capture) {
+        for (DWORD scale : {50u, 100u, 200u}) {
+            DEVMODEW mode{};
+            mode.dmPaperSize = DMPAPER_A4;
+            mode.dmOrientation = DMORIENT_LANDSCAPE;
+            auto settings = Lj1005::Alignment::DefaultDevMode();
+            settings.scale = scale;
+            if (scale == 50)
+                settings.shift = {-5000, 5000};
+            DEVOBJ dev{};
+            dev.pPublicDM = &mode;
+            dev.pOEMDM = &settings;
+            GDIINFO info{};
+            info.ulLogPixelsX = info.ulLogPixelsY = 600;
+            info.ulHorzRes = 6826;
+            info.ulVertRes = 4770;
+            info.ptlPhysOffset = {95, 95};
+            Check(render.EnablePDEV(&dev, nullptr, 0, nullptr, sizeof(info), &info, 0, nullptr, nullptr, &dev.pdevOEM),
+                  "Enable landscape A4");
+            capture.bytes.clear();
+            INT result = 0;
+            Check(render.CommandCallback(&dev, 1, 0, nullptr, &result), "Start landscape document");
+            Check(render.CommandCallback(&dev, 2, 0, nullptr, &result), "Start landscape page");
+            Lj1005::Raster expected{4960, 7016, Lj1005::Bytes(620 * 7016, 0)};
+            const int origin = scale == 50 ? 95 - 118 : 95;
+            for (DWORD y : {200u, 6816u, 6817u}) {
+                Check(render.CommandCallback(&dev, 6, 1, &y, &result), "Move to landscape row");
+                Lj1005::Bytes row(y == 200 ? 597 : 600, 0xff);
+                Check(render.FilterGraphics(&dev, row.data(), static_cast<DWORD>(row.size())), "Landscape row");
+                if (scale != 100 && y == 6817)
+                    continue;
+                for (int x = origin + (scale == 100 ? 0 : 34); x < origin + 4770; ++x)
+                    expected.pixels[620 * (origin + static_cast<int>(y)) + x / 8] |=
+                        static_cast<unsigned char>(128 >> (x % 8));
+            }
+            Check(render.CommandCallback(&dev, 3, 0, nullptr, &result), "End landscape page");
+            Check(render.CommandCallback(&dev, 4, 0, nullptr, &result), "End landscape document");
+            Check(render.DisablePDEV(&dev), "Disable landscape A4");
+            if (capture.bytes != Lj1005::EncodeJob(expected, {}))
+                throw std::runtime_error("Landscape A4 clipping, anchor or alignment mismatch");
+        }
+    }
+
     ULONG glyphColor = 0;
     ULONG opaqueColor = 0;
 
@@ -454,6 +497,7 @@ int wmain(int argc, wchar_t** argv) {
             Check(render->DisablePDEV(&dev), "Disable PDEV");
         CheckDraft(*render, enabled, capture);
         CheckScale(*render, capture);
+        CheckLandscapeClip(*render, capture);
         render->DisableDriver();
         render->Release();
         FreeLibrary(library);

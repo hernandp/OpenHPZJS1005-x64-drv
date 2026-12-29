@@ -17,6 +17,16 @@ echo %platform% - FILE: queue "%queue%"
 echo Select settings manually in EACH dialog. Plain, simplex, one copy.
 echo REt on, all other quality boxes off where available.
 echo Win10 shifts in mm. XP uses no shift controls.
+if /i "%only%"=="recheck" (
+  set "only="
+  if /i "%platform%"=="Win10" (
+    call :capture landscape-200 A4 Landscape 600 200 0 0 /SCALE || goto failed
+    call :capture rotate-050 A4 Landscape 600 050 -5 5 /SCALE || goto failed
+  )
+  call :capture font-100 A4 Portrait 600 100 0 0 /FONT || goto failed
+  call :capture font-200 A4 Portrait 300 200 0 0 /FONT || goto failed
+  goto done
+)
 for %%s in (100 050 200 025 400) do (
   call :capture a4-%%s A4 Portrait 600 %%s 0 0 /SCALE || goto failed
 )

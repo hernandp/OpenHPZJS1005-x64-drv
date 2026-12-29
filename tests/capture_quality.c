@@ -32,7 +32,49 @@ static BOOL TextSample(HDC dc, int y, COLORREF color, const wchar_t* text) {
     return SetTextColor(dc, color) != CLR_INVALID && TextOutW(dc, 100, y, text, lstrlenW(text));
 }
 
-static BOOL DrawPage(HDC dc) {
+static const wchar_t blackSample[] = L"Black text ABC abc 123";
+
+static void ReportFont(HDC dc, const wchar_t* mapping) {
+    wchar_t face[LF_FACESIZE], message[256];
+    TEXTMETRICW tm;
+    SIZE extent;
+    POINT span[2] = {{0, 0}, {0, 0}};
+    if (!GetTextFaceW(dc, LF_FACESIZE, face) || !GetTextMetricsW(dc, &tm) ||
+        !GetTextExtentPoint32W(dc, blackSample, lstrlenW(blackSample), &extent)) {
+        Report(L"Font metrics unavailable.\r\n");
+        return;
+    }
+    span[1].x = extent.cx;
+    span[1].y = tm.tmHeight - tm.tmInternalLeading;
+    if (!LPtoDP(dc, span, 2))
+        return;
+    wsprintfW(message, L"%s: face=%s logicalWidth=%ld logicalHeight=%ld internalLeading=%ld "
+                       L"mappedWidth=%ld mappedEm=%ld aspect=%ld,%ld\r\n",
+              mapping, face, extent.cx, tm.tmHeight, tm.tmInternalLeading,
+              span[1].x - span[0].x, span[1].y - span[0].y, tm.tmDigitizedAspectX, tm.tmDigitizedAspectY);
+    Report(message);
+}
+
+// Both diagnostic jobs have 600 logical dpi. Keep the original sample above
+// and repeat it below the regular fixture at round(42 * 600 / 254) device dots.
+static BOOL DrawFontControl(HDC dc) {
+    if (!SetMapMode(dc, MM_TEXT))
+        return FALSE;
+    HFONT font = CreateFontW(-99, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, ANSI_CHARSET, OUT_DEFAULT_PRECIS,
+                             CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH, L"Arial");
+    if (!font)
+        return FALSE;
+    HGDIOBJ old = SelectObject(dc, font);
+    ReportFont(dc, L"MM_TEXT");
+    const BOOL ok = old && SetTextColor(dc, RGB(0, 0, 0)) != CLR_INVALID &&
+                    TextOutW(dc, 236, 2900, blackSample, lstrlenW(blackSample));
+    if (old)
+        SelectObject(dc, old);
+    DeleteObject(font);
+    return ok;
+}
+
+static BOOL DrawPage(HDC dc, BOOL fontTest) {
     const int dpiX = GetDeviceCaps(dc, LOGPIXELSX);
     const int dpiY = GetDeviceCaps(dc, LOGPIXELSY);
     if (!SetMapMode(dc, MM_ANISOTROPIC) || !SetWindowExtEx(dc, TENTH_MM_PER_INCH, TENTH_MM_PER_INCH, NULL) ||
@@ -45,7 +87,9 @@ static BOOL DrawPage(HDC dc) {
     if (!font)
         return FALSE;
     HGDIOBJ oldFont = SelectObject(dc, font);
-    BOOL textDrawn = oldFont && TextSample(dc, 100, RGB(0, 0, 0), L"Black text ABC abc 123") &&
+    if (fontTest)
+        ReportFont(dc, L"MM_ANISOTROPIC");
+    BOOL textDrawn = oldFont && TextSample(dc, 100, RGB(0, 0, 0), blackSample) &&
                      TextSample(dc, 165, RGB(144, 144, 144), L"Gray text ABC abc 123") &&
                      TextSample(dc, 230, RGB(20, 145, 225), L"Blue text ABC abc 123");
     if (oldFont)
@@ -97,7 +141,7 @@ static BOOL IsFileQueue(HANDLE printer) {
 
 typedef struct {
     int paper, orientation, dpi, percent;
-    BOOL flow;
+    BOOL flow, fontTest;
 } ScaleCase;
 
 // A short ruler remains visible even at 400%. Use a separate mapping so
@@ -300,7 +344,8 @@ static BOOL Capture(wchar_t* printer, const wchar_t* filename, BOOL prompt, cons
     BOOL saved = FALSE;
     if (StartDocW(dc, &doc) > 0) {
         const BOOL drawn = test && test->flow ? DrawFlow(dc)
-            : StartPage(dc) > 0 && (!test || DrawRuler(dc)) && DrawPage(dc) && EndPage(dc) > 0;
+            : StartPage(dc) > 0 && (!test || DrawRuler(dc)) && DrawPage(dc, test && test->fontTest) &&
+              (!test || !test->fontTest || DrawFontControl(dc)) && EndPage(dc) > 0;
         if (drawn)
             saved = EndDoc(dc) > 0;
         if (!saved)
@@ -330,6 +375,7 @@ void __cdecl CaptureQualityEntry(void) {
     BOOL valid = args && (count == 3 || (defaults && !check));
     if (args && count == 8 && !check) {
         test.flow = !lstrcmpiW(args[3], L"/FLOW");
+        test.fontTest = !lstrcmpiW(args[3], L"/FONT");
         test.paper = Choice(args[4], L"A4", L"Letter", DMPAPER_A4, DMPAPER_LETTER);
         test.orientation = Choice(args[5], L"Portrait", L"Landscape", DMORIENT_PORTRAIT, DMORIENT_LANDSCAPE);
         test.dpi = Choice(args[6], L"300", L"600", 300, 600);
@@ -340,12 +386,14 @@ void __cdecl CaptureQualityEntry(void) {
             }
             test.percent = test.percent * 10 + (*p - L'0');
         }
-        valid = (test.flow || !lstrcmpiW(args[3], L"/SCALE")) && test.paper && test.orientation &&
+        valid = (test.flow || !lstrcmpiW(args[3], L"/SCALE") ||
+                 (test.fontTest && test.paper == DMPAPER_A4 && test.orientation == DMORIENT_PORTRAIT &&
+                  test.dpi * test.percent == 60000)) && test.paper && test.orientation &&
                 test.dpi && test.percent >= 25 && test.percent <= 400;
     }
     if (!valid) {
         Report(L"Usage: CaptureQuality.exe \"FILE: printer name\" {output.prn [/DEFAULTS] | /CHECK}\r\n"
-               L"Or: CaptureQuality.exe \"FILE: printer name\" output.prn /SCALE|/FLOW A4|Letter "
+               L"Or: CaptureQuality.exe \"FILE: printer name\" output.prn /SCALE|/FLOW|/FONT A4|Letter "
                L"Portrait|Landscape 300|600 percent\r\n");
         ExitProcess(2);
     }

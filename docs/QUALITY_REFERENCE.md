@@ -61,11 +61,27 @@ fixture matched black text bounds at 50% and 200%. Halftones and the default
 font used for the ruler caption differed. Memory DC results cannot verify
 Unidrv banding, printer font selection or pagination.
 
-For installed validation, repeat the three captures on a Benteveo FILE:
-queue with zero alignment and compare GetDeviceCaps, decoded ruler positions
-and clipping. Check that Unidrv accepts the logical metrics while continuing
-to deliver physical scanlines. Test multipage text for reflow. Letter,
-landscape and draft scaling still need XP comparisons.
+The installed Windows 10 extended run matched all nine XP text-flow pages
+after removing the physical origin. All four shifted jobs matched their
+unshifted controls after translation. Two issues warranted follow-up.
+
+- At 200% landscape, 68 dots extended into the final 34 logical rows.
+  LANDSCAPE_CC270 maps the bottom of the page to the first device columns.
+  Scaled A4 now keeps columns 34 through 4769 in landscape and 0 through
+  4735 in portrait, before alignment. The 100% path remains unchanged.
+- At 300 dpi and 200%, black Arial text occupied x=244..1285 on Windows
+  and x=244..1273 on XP. Both had y=253..325 and identical ruler geometry.
+  The first letter starts at the same x, but the last digit starts 11 dots
+  farther right. This suggests a font sizing or spacing difference. The
+  original PRNs do not identify where that difference arises.
+
+Run `Capture-Scales.cmd "queue name" recheck` in the updated kits. The
+Windows kit repeats landscape-200 and rotate-050. Both kits use /FONT
+for A4 portrait at 600 dpi / 100% and 300 dpi / 200%. Each job reports
+font metrics and draws a second Arial sample in MM_TEXT at (236, 2900)
+with a 99-dot em. Compare it with the original MM_ANISOTROPIC sample at
+(236, 236). Both jobs should report 600 logical dpi. The logged mapped
+width is rounded from logical units and can differ from the ink bounds.
 
 ## Rebuild and compare
 

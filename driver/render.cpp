@@ -31,7 +31,7 @@ namespace {
     constexpr DWORD SET_COLUMN_COMMAND = 5;
     constexpr DWORD SET_ROW_COMMAND = 6;
     constexpr std::size_t SCANLINE_ALIGNMENT_BYTES = 4;
-    constexpr std::size_t XP_A4_ROW_BYTES = 4736 / 8;
+    constexpr std::uint32_t XP_A4_COLUMNS = 4736;
     constexpr std::uint32_t XP_A4_ROWS = 6817;
     constexpr ULONG BLACK_PALETTE_INDEX = 0; // GDI monochrome surface palette.
 
@@ -60,7 +60,7 @@ namespace {
         Lj1005::PageOptions options;
         Lj1005::Alignment::Shift shift;
         PFN_DrvTextOut textOut = nullptr;
-        bool clipScaledA4 = false;
+        std::uint32_t firstColumn = 0, endColumn = 0, endRow = 0;
         bool blackText = false;
         std::uint32_t outputWidth = 0, outputHeight = 0;
         std::uint32_t originX = 0, originY = 0;
@@ -184,7 +184,16 @@ namespace {
                 const bool letter = dev->pPublicDM->dmPaperSize == DMPAPER_LETTER;
                 const bool draft = dpi == DRAFT_RESOLUTION_DPI;
                 const auto settings = Lj1005::Alignment::ReadDevMode(dev->pOEMDM);
-                d->clipScaledA4 = !draft && !letter && settings.scale != 100;
+                d->endColumn = d->raster.width;
+                d->endRow = d->raster.height;
+                if (!draft && !letter && settings.scale != 100) {
+                    d->endRow = std::min(d->endRow, XP_A4_ROWS);
+                    const auto columns = std::min(d->raster.width, XP_A4_COLUMNS);
+                    // LANDSCAPE_CC270 puts the logical top at the right of each row.
+                    // Trim the opposite edge without moving the surviving pixels.
+                    d->firstColumn = landscape ? d->raster.width - columns : 0;
+                    d->endColumn = d->firstColumn + columns;
+                }
                 d->shift = Lj1005::Alignment::DeviceDots(settings.shift, landscape, dpi);
                 d->options.paper = letter ? LETTER_PAPER : A4_PAPER;
                 d->options.dpi = dpi;
@@ -343,9 +352,14 @@ namespace {
             // XP's 600 dpi A4 printable window is narrower than our full-sheet
             // GPD. Clip before applying alignment, without changing the input pitch.
             const auto row = d.row++;
-            if (!d.clipScaledA4 || row < XP_A4_ROWS) {
-                const auto bytes = d.clipScaledA4 ? std::min<std::size_t>(stride, XP_A4_ROW_BYTES) : stride;
-                std::memcpy(d.raster.pixels.data() + std::size_t(row) * stride, data, bytes);
+            if (row < d.endRow) {
+                const auto firstByte = d.firstColumn / 8;
+                const auto endByte = (d.endColumn + 7) / 8;
+                auto* dest = d.raster.pixels.data() + std::size_t(row) * stride;
+                std::memcpy(dest + firstByte, data + firstByte, endByte - firstByte);
+                // Monochrome rows are MSB first. The 34-dot crop splits byte 4.
+                if (d.firstColumn % 8)
+                    dest[firstByte] &= static_cast<BYTE>(0xffu >> (d.firstColumn % 8));
             }
             return S_OK;
         }
