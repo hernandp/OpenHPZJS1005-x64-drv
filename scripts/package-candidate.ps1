@@ -81,6 +81,7 @@ foreach ($relative in ($files | Sort-Object -Unique)) {
     if ($relative.Contains('..') -or [IO.Path]::IsPathRooted($relative)) { throw "Invalid source path: $relative" }
     if ($relative.Contains('/') -and [IO.Path]::GetExtension($relative) -notin $allowedExtensions -and
         $relative -notin @('driver/version.rc.in', 'docs/benteveo-and-hp.png', 'driver/about-logo.jpg', 'docs/ENDUSER_INSTALL.txt',
+            'docs/SCALE_CAPTURE.txt', 'scripts/Capture-Scales.cmd',
             'src/prereq_wizard.manifest', 'src/uninstall_wizard.manifest')) {
         throw "Review unexpected source file before packaging: $relative"
     }

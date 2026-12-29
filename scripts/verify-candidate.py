@@ -114,6 +114,7 @@ def verify(candidate, require_clean=False):
         require(name in SOURCE_ROOT_FILES or name in {
             "driver/version.rc.in", "docs/benteveo-and-hp.png", "driver/about-logo.jpg",
             "src/prereq_wizard.manifest", "src/uninstall_wizard.manifest", GUIDE_FILES["README.txt"],
+            "docs/SCALE_CAPTURE.txt", "scripts/Capture-Scales.cmd",
         } or (
             len(path.parts) > 1 and path.parts[0] in SOURCE_DIRS
             and path.suffix in SOURCE_EXTENSIONS
