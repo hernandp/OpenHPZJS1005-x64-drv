@@ -11,7 +11,17 @@ was current; these were development and tester builds.
   Alignment corrections retain their physical size. Existing settings upgrade to 100%.
 - Scale GDI page metrics before rendering and retain the physical output DPI.
   A4 ruler geometry matches XP at 50% and 200% in the renderer harness.
-  Installed queue behavior, pagination and physical output still need verification.
+  Windows 10 file captures matched XP pagination at 50%, 100% and 200%.
+  Physical output still needs verification.
+- Fix clipping at the bottom of scaled A4 landscape pages at 600 dpi.
+
+### Known bugs
+
+- On Windows 10 at 300 dpi and 200% scale, Arial text drawn with GDI
+  `MM_ANISOTROPIC` can print slightly wider than on XP. The `CaptureQuality`
+  sample was 12 dots (1.02 mm) wider despite matching reported font metrics.
+  The same text drawn with `MM_TEXT` at an explicit 99-pixel height matched
+  XP pixel for pixel. Review font sizing and spacing in a future release.
 
 ## 0.10.1 — 2026-12-14
 
