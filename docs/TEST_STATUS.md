@@ -1,5 +1,46 @@
 # Test evidence by deployment path
 
+## 0.11.0 Scale & Align on Windows 10 — December 29, 2026
+
+The maintainer tested the `scale-align` build from `cca7b17` in a Windows 10
+x64 VM with an HP LaserJet 1005 on USB001. The tests used A4 portrait, one
+copy and 600 dpi quality. The date above is the host documentation date.
+The VM clock recorded December 6 in the monitor trace.
+
+The first 100% test with a thin ruler produced a blank sheet without warning
+lights. A separate `FILE:` capture of the same drawing contained 660 black
+dots. The cause of the blank sheet remains open.
+
+The maintainer replayed the validated bold ruler capture as RAW job 5 through
+the Benteveo USB queue. The sheet showed the ruler and the 5 mm black square.
+The monitor recorded firmware readiness, setup echo, printer END and completion
+acknowledgement. The queue emptied without a completion error. The capture
+SHA-256 was `ed56119c64fbe23bcf0da2b371c82f71df8fd9cb85e3dee25d363f312f8d35d1`.
+
+The remaining sheets used the updated `PrintRuler.exe` with the same bold
+marks. Lengths were measured between the centers of the vertical bars.
+
+| Scale | Expected length | Measured length |
+| --- | ---: | ---: |
+| 25% | 5 mm | 5 mm |
+| 50% | 10 mm | 10 mm |
+| 100% | 20 mm | 20 mm |
+| 200% | 40 mm | 40 mm |
+| 400% | 80 mm | 81 mm |
+
+The alignment tests requested 5 mm right and 5 mm up. Both shifted sheets
+retained the ruler length of their unshifted partners.
+
+- **50% passed on recheck.** The first edge measurements implied 4 mm right
+  and 2 mm up. On the reprints, the maintainer aligned the paper edges and
+  measured 5 mm right and 5 mm up directly between the marks.
+- **200% remains unconfirmed on paper.** The initial measurements showed
+  4 mm right and 4 mm up. The Windows 10 file captures at both scales
+  matched the expected translation of 118 dots per axis (4.995 mm).
+
+The 1 mm length difference at 400% and the 200% alignment readings remain
+open for a repeat measurement.
+
 ## 0.10.1 Certum-signed Uninstall Wizard — December 15, 2026
 
 The maintainer confirmed that the updated Uninstall Wizard worked as expected

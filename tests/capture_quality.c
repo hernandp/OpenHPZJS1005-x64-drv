@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <winspool.h>
+#include "scale_ruler.h"
 
 enum {
     TENTH_MM_PER_INCH = 254,
@@ -141,7 +142,7 @@ static BOOL IsFileQueue(HANDLE printer) {
 
 typedef struct {
     int paper, orientation, dpi, percent;
-    BOOL flow, fontTest;
+    BOOL flow, fontTest, ruler, bold;
 } ScaleCase;
 
 // A short ruler remains visible even at 400%. Use a separate mapping so
@@ -343,9 +344,17 @@ static BOOL Capture(wchar_t* printer, const wchar_t* filename, BOOL prompt, cons
     const DOCINFOW doc = {sizeof(doc), L"Benteveo Quality fixture", output, NULL, 0};
     BOOL saved = FALSE;
     if (StartDocW(dc, &doc) > 0) {
-        const BOOL drawn = test && test->flow ? DrawFlow(dc)
-            : StartPage(dc) > 0 && (!test || DrawRuler(dc)) && DrawPage(dc, test && test->fontTest) &&
-              (!test || !test->fontTest || DrawFontControl(dc)) && EndPage(dc) > 0;
+        BOOL drawn = FALSE;
+        if (test && test->flow)
+            drawn = DrawFlow(dc);
+        else if (StartPage(dc) > 0) {
+            if (test && test->ruler)
+                drawn = DrawScaleRuler(dc, GetDeviceCaps(dc, LOGPIXELSX), GetDeviceCaps(dc, LOGPIXELSY), test->bold);
+            else
+                drawn = (!test || DrawRuler(dc)) && DrawPage(dc, test && test->fontTest) &&
+                        (!test || !test->fontTest || DrawFontControl(dc));
+            drawn = drawn && EndPage(dc) > 0;
+        }
         if (drawn)
             saved = EndDoc(dc) > 0;
         if (!saved)
@@ -376,6 +385,8 @@ void __cdecl CaptureQualityEntry(void) {
     if (args && count == 8 && !check) {
         test.flow = !lstrcmpiW(args[3], L"/FLOW");
         test.fontTest = !lstrcmpiW(args[3], L"/FONT");
+        test.bold = !lstrcmpiW(args[3], L"/BOLD");
+        test.ruler = test.bold || !lstrcmpiW(args[3], L"/RULER");
         test.paper = Choice(args[4], L"A4", L"Letter", DMPAPER_A4, DMPAPER_LETTER);
         test.orientation = Choice(args[5], L"Portrait", L"Landscape", DMORIENT_PORTRAIT, DMORIENT_LANDSCAPE);
         test.dpi = Choice(args[6], L"300", L"600", 300, 600);
@@ -387,13 +398,14 @@ void __cdecl CaptureQualityEntry(void) {
             test.percent = test.percent * 10 + (*p - L'0');
         }
         valid = (test.flow || !lstrcmpiW(args[3], L"/SCALE") ||
+                 (test.ruler && test.paper == DMPAPER_A4 && test.orientation == DMORIENT_PORTRAIT) ||
                  (test.fontTest && test.paper == DMPAPER_A4 && test.orientation == DMORIENT_PORTRAIT &&
                   test.dpi * test.percent == 60000)) && test.paper && test.orientation &&
                 test.dpi && test.percent >= 25 && test.percent <= 400;
     }
     if (!valid) {
         Report(L"Usage: CaptureQuality.exe \"FILE: printer name\" {output.prn [/DEFAULTS] | /CHECK}\r\n"
-               L"Or: CaptureQuality.exe \"FILE: printer name\" output.prn /SCALE|/FLOW|/FONT A4|Letter "
+               L"Or: CaptureQuality.exe \"FILE: printer name\" output.prn /SCALE|/FLOW|/FONT|/RULER|/BOLD A4|Letter "
                L"Portrait|Landscape 300|600 percent\r\n");
         ExitProcess(2);
     }

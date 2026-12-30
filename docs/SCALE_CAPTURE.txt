@@ -61,6 +61,16 @@ Optional physical test
 ----------------------
 
 PrintRuler.exe is separate. Capture-Scales.cmd never calls it.
+The updated utility prints a bold ruler and a solid square below it.
+At 100% the square measures 5 mm per side. Measure the ruler between
+the centers of the two vertical bars, including at other scales.
+
+To capture the same drawing on a FILE: queue, use /BOLD. Use /RULER for
+the original thin lines. Start with new filenames in a writable directory.
+
+    CaptureQuality.exe "Benteveo Scale QA" bold.prn /BOLD A4 Portrait 600 100
+    CaptureQuality.exe "Benteveo Scale QA" thin.prn /RULER A4 Portrait 600 100
+
 Connect the printer to one VM at a time. Use a working physical queue
 for the correct driver. Load A4. Run PrintRuler.exe, select the USB
 printer and open Preferences. Use A4 portrait, 600 dpi, one copy, zero

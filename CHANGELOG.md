@@ -12,7 +12,8 @@ was current; these were development and tester builds.
 - Scale GDI page metrics before rendering and retain the physical output DPI.
   A4 ruler geometry matches XP at 50% and 200% in the renderer harness.
   Windows 10 file captures matched XP pagination at 50%, 100% and 200%.
-  Physical output still needs verification.
+  Windows 10 physical tests covered 25% through 400% and confirmed 50% alignment.
+  See [test results](docs/TEST_STATUS.md) for the remaining measurement differences.
 - Fix clipping at the bottom of scaled A4 landscape pages at 600 dpi.
 
 ### Known bugs
