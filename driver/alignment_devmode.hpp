@@ -9,7 +9,8 @@ namespace Lj1005::Alignment {
     inline constexpr DWORD SIGNATURE = 0x35303031; // "1005"
     inline constexpr DWORD ALIGNMENT_DEVMODE_VERSION = 2;
     inline constexpr DWORD DEVMODE_VERSION = 4;
-    inline constexpr DWORD MIN_SCALE = 25, MAX_SCALE = 400;
+    inline constexpr DWORD MIN_SCALE = 25;
+    inline constexpr DWORD MAX_SCALE = 400;
 
     inline bool ValidScale(DWORD value) {
         return value >= MIN_SCALE && value <= MAX_SCALE;

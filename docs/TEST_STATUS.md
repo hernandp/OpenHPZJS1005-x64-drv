@@ -1,5 +1,31 @@
 # Test evidence by deployment path
 
+## 0.11.0 Scale & Align on Windows 11 25H2 x64
+
+The maintainer tested the self-signed build from `2c729db` on build
+26200.10066 with a dedicated `FILE:` queue. The installed renderer, UI,
+monitor, GPD, INI and firmware hashes matched the package. The tester
+driver ZIP SHA-256 was
+`b6e74775be4c8eeb943a31f88a861c235716f0269944520f0d46685be8dec7cc`.
+
+All 23 scaling and font cases validated after repeating `font-200` with
+300 dpi quality. The first attempt used 600 dpi. The 21 scaling cases
+covered A4 portrait from 25% to 400%, landscape, Letter, 300 dpi draft,
+multiple pages and alignment. The four shifted pages matched their
+unshifted controls exactly after translation. The 200% landscape page
+had no ink outside the XP printable boundary. All nine text-flow pages
+matched XP line and page breaks, with small raster differences.
+
+The maintainer confirmed slider synchronization and rejection of blank,
+24 and 401. A saved 80% scale returned 480 logical dpi. A 125% override
+returned 750 dpi. Canceling a 200% override submitted no job. Both
+subsequent default captures matched the saved 80% stream byte for byte.
+
+At 300 dpi and 200% scale, the Arial `MM_ANISOTROPIC` sample was 12 dots
+wider than XP, as on Windows 10. The explicit 99-pixel `MM_TEXT` control
+matched the XP width and differed by five pixels. Both systems reported
+600 logical dpi and the same font metrics as XP.
+
 ## 0.11.0 Scale & Align on Windows 10 — December 29, 2026
 
 The maintainer tested the `scale-align` build from `cca7b17` in a Windows 10
