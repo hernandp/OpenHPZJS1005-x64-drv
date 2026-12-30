@@ -9,7 +9,10 @@ The VM clock recorded December 6 in the monitor trace.
 
 The first 100% test with a thin ruler produced a blank sheet without warning
 lights. A separate `FILE:` capture of the same drawing contained 660 black
-dots. The cause of the blank sheet remains open.
+dots. The maintainer replayed that capture as RAW job 21 on USB001 and
+measured a 20 mm thin ruler on paper. The monitor recorded printer END
+and completion acknowledgement, and the queue emptied. The original blank
+sheet did not recur during the replay. Its cause remains open.
 
 The maintainer replayed the validated bold ruler capture as RAW job 5 through
 the Benteveo USB queue. The sheet showed the ruler and the 5 mm black square.
@@ -40,6 +43,14 @@ retained the ruler length of their unshifted partners.
 
 The 1 mm length difference at 400% and the 200% alignment readings remain
 open for a repeat measurement.
+
+The PDF ruler measured 80 mm at 80% and 100 mm at 100%. The physical
+US Letter check remains pending because matching paper was unavailable.
+
+The Windows 10 `FILE:` queue retained the saved 80% scale (480 logical dpi)
+after a 125% job override (750 logical dpi). On retry, canceling a 200%
+override submitted no job. The captures after the override and after
+Cancel matched the original 80% print stream and decoded page byte for byte.
 
 ## 0.10.1 Certum-signed Uninstall Wizard — December 15, 2026
 
