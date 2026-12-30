@@ -61,7 +61,7 @@ namespace {
         IPrintOemDriverUI* nativeUi = nullptr;
         NativeSettings* nativeSettings = nullptr;
         const DEVMODEW* publicMode = nullptr;
-        bool qualityReadOnly = false;
+        bool readOnly = false;
     };
 
     void Display(HWND dialog, Page& page, Alignment::Shift shift) {
@@ -94,12 +94,41 @@ namespace {
         return shift;
     }
 
+    UINT ReadScale(HWND dialog) {
+        wchar_t value[EDIT_LIMIT + 1]{};
+        GetDlgItemTextW(dialog, IDC_SCALE_VALUE, value, ARRAYSIZE(value));
+        UINT scale = 0;
+        for (const auto* p = value; *p; ++p) {
+            if (*p < L'0' || *p > L'9')
+                return 0;
+            scale = scale * 10 + (*p - L'0');
+            if (scale > Alignment::MAX_SCALE)
+                return 0;
+        }
+        return scale;
+    }
+
     INT_PTR CALLBACK AlignmentDialog(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) try {
         if (message == WM_INITDIALOG) {
             auto& page = *reinterpret_cast<Page*>(reinterpret_cast<PROPSHEETPAGEW*>(lParam)->lParam);
             SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(&page));
             if (!GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SDECIMAL, page.separator, ARRAYSIZE(page.separator)))
                 wcscpy_s(page.separator, L".");
+            UiText::Set(dialog, IDC_ALIGNMENT_GROUP, UiText::AlignmentTitle);
+            UiText::Set(dialog, IDC_SCALE_GROUP, UiText::ScaleTitle);
+            UiText::Set(dialog, IDC_SCALE_LABEL, UiText::ScaleLabel);
+            page.updating = true;
+            SendDlgItemMessageW(dialog, IDC_SCALE_VALUE, EM_SETLIMITTEXT, EDIT_LIMIT, 0);
+            SendDlgItemMessageW(dialog, IDC_SCALE_SLIDER, TBM_SETRANGE, TRUE,
+                                MAKELPARAM(Alignment::MIN_SCALE, Alignment::MAX_SCALE));
+            const auto scale = Alignment::ReadDevMode(page.target).scale;
+            SendDlgItemMessageW(dialog, IDC_SCALE_SLIDER, TBM_SETPOS, TRUE, scale);
+            SetDlgItemInt(dialog, IDC_SCALE_VALUE, scale, FALSE);
+            page.updating = false;
+            if (page.readOnly)
+                for (const int id :
+                     {IDC_SHIFT_UNITS, IDC_HORIZONTAL_SHIFT, IDC_VERTICAL_SHIFT, IDC_SCALE_VALUE, IDC_SCALE_SLIDER})
+                    EnableWindow(GetDlgItem(dialog, id), FALSE);
             UiText::Set(dialog, IDC_UNITS_LABEL, UiText::UnitsLabel);
             UiText::Set(dialog, IDC_HORIZONTAL_LABEL, UiText::HorizontalShift);
             UiText::Set(dialog, IDC_VERTICAL_LABEL, UiText::VerticalShift);
@@ -117,6 +146,23 @@ namespace {
         auto* page = reinterpret_cast<Page*>(GetWindowLongPtrW(dialog, DWLP_USER));
         if (!page || page->updating)
             return FALSE;
+        if (page->readOnly)
+            return FALSE;
+        if (message == WM_HSCROLL && reinterpret_cast<HWND>(lParam) == GetDlgItem(dialog, IDC_SCALE_SLIDER)) {
+            const auto scale = SendDlgItemMessageW(dialog, IDC_SCALE_SLIDER, TBM_GETPOS, 0, 0);
+            page->updating = true;
+            SetDlgItemInt(dialog, IDC_SCALE_VALUE, static_cast<UINT>(scale), FALSE);
+            page->updating = false;
+            PropSheet_Changed(GetParent(dialog), dialog);
+            return TRUE;
+        }
+        if (message == WM_COMMAND && LOWORD(wParam) == IDC_SCALE_VALUE && HIWORD(wParam) == EN_CHANGE) {
+            const auto scale = ReadScale(dialog);
+            if (Alignment::ValidScale(scale))
+                SendDlgItemMessageW(dialog, IDC_SCALE_SLIDER, TBM_SETPOS, TRUE, scale);
+            PropSheet_Changed(GetParent(dialog), dialog);
+            return TRUE;
+        }
         if (message == WM_COMMAND && LOWORD(wParam) == IDC_SHIFT_UNITS && HIWORD(wParam) == CBN_SELCHANGE) {
             if (const auto shift = ReadShift(dialog, *page)) {
                 const auto selected = SendDlgItemMessageW(dialog, IDC_SHIFT_UNITS, CB_GETCURSEL, 0, 0);
@@ -144,6 +190,15 @@ namespace {
             }
             const auto previous = *page->target;
             auto updated = previous;
+            const auto scale = ReadScale(dialog);
+            if (!Alignment::ValidScale(scale)) {
+                MessageBoxW(dialog, UiText::Text(UiText::ScaleRange).c_str(), UiText::Text(UiText::ScaleTitle).c_str(),
+                            MB_OK | MB_ICONWARNING);
+                SetFocus(GetDlgItem(dialog, IDC_SCALE_VALUE));
+                SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_INVALID);
+                return TRUE;
+            }
+            updated.scale = scale;
             updated.shift = *shift;
             updated.units = page->units;
             *page->target = updated;
@@ -179,7 +234,7 @@ namespace {
             native ? native->item->Sel == native->draftIndex
                    : page.publicMode && page.publicMode->dmPrintQuality == Lj1005::Protocol::DRAFT_RESOLUTION_DPI;
         SendDlgItemMessageW(dialog, IDC_QUALITY_DPI, CB_SETCURSEL, draft ? 0 : 1, 0);
-        EnableWindow(GetDlgItem(dialog, IDC_QUALITY_DPI), native && page.nativeUi && !page.qualityReadOnly &&
+        EnableWindow(GetDlgItem(dialog, IDC_QUALITY_DPI), native && page.nativeUi && !page.readOnly &&
                                                               !(native->item->Flags & (OPTIF_HIDE | OPTIF_DISABLED)));
     }
 
@@ -197,14 +252,14 @@ namespace {
             for (const auto& check : QUALITY_CHECKS) {
                 UiText::Set(dialog, check.control, check.label);
                 CheckDlgButton(dialog, check.control, (quality & check.flag) ? BST_CHECKED : BST_UNCHECKED);
-                EnableWindow(GetDlgItem(dialog, check.control), !page.qualityReadOnly);
+                EnableWindow(GetDlgItem(dialog, check.control), !page.readOnly);
             }
             return TRUE;
         }
         const auto* page = reinterpret_cast<Page*>(GetWindowLongPtrW(dialog, DWLP_USER));
         if (!page)
             return FALSE;
-        if (message == WM_COMMAND && !page->qualityReadOnly) {
+        if (message == WM_COMMAND && !page->readOnly) {
             if (LOWORD(wParam) == IDC_QUALITY_DPI && HIWORD(wParam) == CBN_SELCHANGE && page->nativeUi) {
                 const auto selected = SendDlgItemMessageW(dialog, IDC_QUALITY_DPI, CB_GETCURSEL, 0, 0);
                 const auto native = NativeResolution(*page);
@@ -234,7 +289,7 @@ namespace {
             const auto code = reinterpret_cast<const NMHDR*>(lParam)->code;
             if (code == PSN_SETACTIVE)
                 DisplayResolution(dialog, *page);
-            if (code == PSN_APPLY && !page->qualityReadOnly) {
+            if (code == PSN_APPLY && !page->readOnly) {
                 DWORD quality = 0;
                 for (const auto& check : QUALITY_CHECKS)
                     if (IsDlgButtonChecked(dialog, check.control) == BST_CHECKED)
@@ -352,11 +407,14 @@ namespace {
                 page->nativeUi = driverUi;
                 page->nativeSettings = &nativeSettings;
                 page->publicMode = input->pPublicDM;
-                page->qualityReadOnly = (input->dwFlags & DM_NOPERMISSION) != 0;
+                page->readOnly = (input->dwFlags & DM_NOPERMISSION) != 0;
                 PROPSHEETPAGEW definition{};
                 definition.dwSize = sizeof(definition);
                 definition.hInstance = static_cast<HINSTANCE>(input->hModule);
-                static const auto title = UiText::Text(UiText::AlignmentTitle);
+                INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_BAR_CLASSES};
+                if (!InitCommonControlsEx(&controls))
+                    return E_FAIL;
+                static const auto title = UiText::Text(UiText::ScaleAlignTitle);
                 definition.dwFlags |= PSP_USETITLE;
                 definition.pszTitle = title.c_str();
                 definition.pszTemplate = MAKEINTRESOURCEW(IDD_ALIGNMENT);

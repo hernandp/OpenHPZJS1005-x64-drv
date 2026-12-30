@@ -31,13 +31,36 @@ namespace {
     constexpr DWORD SET_COLUMN_COMMAND = 5;
     constexpr DWORD SET_ROW_COMMAND = 6;
     constexpr std::size_t SCANLINE_ALIGNMENT_BYTES = 4;
+    constexpr std::uint32_t XP_A4_COLUMNS = 4736;
+    constexpr std::uint32_t XP_A4_ROWS = 6817;
     constexpr ULONG BLACK_PALETTE_INDEX = 0; // GDI monochrome surface palette.
+
+    // Keep physical scanlines separate from application metrics. Round each dimension
+    // independently from paper units to avoid multiplying pixel rounding errors.
+    void ScaleMetrics(GDIINFO& info, DWORD scale, bool letter, bool landscape) {
+        const ULONG dpi = info.ulLogPixelsX * scale / 100;
+        const auto dots = [dpi](ULONG tenthsMm) {
+            return LONG((tenthsMm * dpi + 127) / 254);
+        };
+        const LONG width = letter ? dots(2159) : dots(2100);
+        const LONG height = letter ? dots(2794) : dots(2970);
+        // Letter uses the GPD's 0.17 inch margins. A4 XP captures use 4.2 mm.
+        const LONG margin = letter ? LONG((17 * dpi + 50) / 100) : dots(42);
+        const ULONG printableWidth = letter ? width - 2 * margin : dots(2016);
+        const ULONG printableHeight = letter ? height - 2 * margin : dots(2886);
+        info.ulLogPixelsX = info.ulLogPixelsY = dpi;
+        info.szlPhysSize = landscape ? SIZEL{height, width} : SIZEL{width, height};
+        info.ptlPhysOffset = {margin, margin};
+        info.ulHorzRes = landscape ? printableHeight : printableWidth;
+        info.ulVertRes = landscape ? printableWidth : printableHeight;
+    }
 
     struct Device {
         Lj1005::Raster raster;
         Lj1005::PageOptions options;
         Lj1005::Alignment::Shift shift;
         PFN_DrvTextOut textOut = nullptr;
+        std::uint32_t firstColumn = 0, endColumn = 0, endRow = 0;
         bool blackText = false;
         std::uint32_t outputWidth = 0, outputHeight = 0;
         std::uint32_t originX = 0, originY = 0;
@@ -161,6 +184,16 @@ namespace {
                 const bool letter = dev->pPublicDM->dmPaperSize == DMPAPER_LETTER;
                 const bool draft = dpi == DRAFT_RESOLUTION_DPI;
                 const auto settings = Lj1005::Alignment::ReadDevMode(dev->pOEMDM);
+                d->endColumn = d->raster.width;
+                d->endRow = d->raster.height;
+                if (!draft && !letter && settings.scale != 100) {
+                    d->endRow = std::min(d->endRow, XP_A4_ROWS);
+                    const auto columns = std::min(d->raster.width, XP_A4_COLUMNS);
+                    // LANDSCAPE_CC270 puts the logical top at the right of each row.
+                    // Trim the opposite edge without moving the surviving pixels.
+                    d->firstColumn = landscape ? d->raster.width - columns : 0;
+                    d->endColumn = d->firstColumn + columns;
+                }
                 d->shift = Lj1005::Alignment::DeviceDots(settings.shift, landscape, dpi);
                 d->options.paper = letter ? LETTER_PAPER : A4_PAPER;
                 d->options.dpi = dpi;
@@ -187,6 +220,9 @@ namespace {
                     d->originX = static_cast<std::uint32_t>(std::max<LONG>(0, info->ptlPhysOffset.x));
                     d->originY = static_cast<std::uint32_t>(std::max<LONG>(0, info->ptlPhysOffset.y));
                 }
+                // All physical values above must be captured before changing GDI's view.
+                if (settings.scale != 100)
+                    ScaleMetrics(*info, settings.scale, letter, landscape);
                 // MaxCopies=1: Unidrv performs copy expansion, keeping document ordering consistent.
                 *out = static_cast<PDEVOEM>(d.release());
                 return S_OK;
@@ -313,7 +349,18 @@ namespace {
                 d.failed = true;
                 return E_FAIL;
             }
-            std::memcpy(d.raster.pixels.data() + std::size_t(d.row++) * stride, data, stride);
+            // XP's 600 dpi A4 printable window is narrower than our full-sheet
+            // GPD. Clip before applying alignment, without changing the input pitch.
+            const auto row = d.row++;
+            if (row < d.endRow) {
+                const auto firstByte = d.firstColumn / 8;
+                const auto endByte = (d.endColumn + 7) / 8;
+                auto* dest = d.raster.pixels.data() + std::size_t(row) * stride;
+                std::memcpy(dest + firstByte, data + firstByte, endByte - firstByte);
+                // Monochrome rows are MSB first. The 34-dot crop splits byte 4.
+                if (d.firstColumn % 8)
+                    dest[firstByte] &= static_cast<BYTE>(0xffu >> (d.firstColumn % 8));
+            }
             return S_OK;
         }
 

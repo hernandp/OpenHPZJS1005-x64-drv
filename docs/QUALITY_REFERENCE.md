@@ -37,6 +37,52 @@ Wait for each file to finish writing. Save the probe's console output, including
 DPI and printable geometry. Note any checkbox the HP driver changes or disables
 automatically. Zip the seven PRNs and the notes for comparison.
 
+## Scale & Align reference (0.11.0)
+
+The XP A4 portrait captures use 600 dpi, REt on and the same fixture at
+three percentages. Each PRN contains one 4736 × 6817 raster at 600 dpi.
+Coordinates below start at the printable origin. The ruler ends are inclusive.
+
+| Scale | XP logical DPI | Physical pixels | Printable pixels | Offset X/Y | Ruler row | Ruler X |
+| --- | ---: | --- | --- | ---: | ---: | --- |
+| 50% | 300 | 2480 × 3508 | 2381 × 3409 | 50 | 1205 | 118–1299 |
+| 100% | 600 | 4961 × 7016 | 4736 × 6817 | 99 | 2409 | 236–2598 |
+| 200% | 1200 | 9921 × 14031 | 9524 × 13635 | 198 | 4819 | 472–4735 (clipped) |
+
+The renderer saves the physical DPI and row pitch before updating GDIINFO.
+At 100% the existing A4 GPD still reports 4960 × 7016, 4770 × 6826
+printable and a 95-dot offset. The x64 driver retains the full A4 sheet
+at 600 dpi. Subtract its physical origin before comparing ruler positions.
+
+The render_com test draws the ruler with the returned logical DPI in a GDI
+memory DC and passes the physical row to the renderer DLL. Its encoded output
+matches the three ruler spans above. A separate memory DC run of the full
+fixture matched black text bounds at 50% and 200%. Halftones and the default
+font used for the ruler caption differed. Memory DC results cannot verify
+Unidrv banding, printer font selection or pagination.
+
+The installed Windows 10 extended run matched all nine XP text-flow pages
+after removing the physical origin. All four shifted jobs matched their
+unshifted controls after translation. Two issues warranted follow-up.
+
+- At 200% landscape, 68 dots extended into the final 34 logical rows.
+  LANDSCAPE_CC270 maps the bottom of the page to the first device columns.
+  Scaled A4 now keeps columns 34 through 4769 in landscape and 0 through
+  4735 in portrait, before alignment. The 100% path remains unchanged.
+- At 300 dpi and 200%, black Arial text occupied x=244..1285 on Windows
+  and x=244..1273 on XP. Both had y=253..325 and identical ruler geometry.
+  The first letter starts at the same x, but the last digit starts 11 dots
+  farther right. This suggests a font sizing or spacing difference. The
+  original PRNs do not identify where that difference arises.
+
+Run `Capture-Scales.cmd "queue name" recheck` in the updated kits. The
+Windows kit repeats landscape-200 and rotate-050. Both kits use /FONT
+for A4 portrait at 600 dpi / 100% and 300 dpi / 200%. Each job reports
+font metrics and draws a second Arial sample in MM_TEXT at (236, 2900)
+with a 99-dot em. Compare it with the original MM_ANISOTROPIC sample at
+(236, 236). Both jobs should report 600 logical dpi. The logged mapped
+width is rounded from logical units and can differ from the ink bounds.
+
 ## Rebuild and compare
 
 From an x86 MSVC tools prompt in the repository root, build the XP-targeted

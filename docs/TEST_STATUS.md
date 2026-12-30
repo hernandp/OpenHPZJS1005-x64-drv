@@ -1,5 +1,83 @@
 # Test evidence by deployment path
 
+## 0.11.0 Scale & Align on Windows 11 25H2 x64
+
+The maintainer tested the self-signed build from `2c729db` on build
+26200.10066 with a dedicated `FILE:` queue. The installed renderer, UI,
+monitor, GPD, INI and firmware hashes matched the package. The tester
+driver ZIP SHA-256 was
+`b6e74775be4c8eeb943a31f88a861c235716f0269944520f0d46685be8dec7cc`.
+
+All 23 scaling and font cases validated after repeating `font-200` with
+300 dpi quality. The first attempt used 600 dpi. The 21 scaling cases
+covered A4 portrait from 25% to 400%, landscape, Letter, 300 dpi draft,
+multiple pages and alignment. The four shifted pages matched their
+unshifted controls exactly after translation. The 200% landscape page
+had no ink outside the XP printable boundary. All nine text-flow pages
+matched XP line and page breaks, with small raster differences.
+
+The maintainer confirmed slider synchronization and rejection of blank,
+24 and 401. A saved 80% scale returned 480 logical dpi. A 125% override
+returned 750 dpi. Canceling a 200% override submitted no job. Both
+subsequent default captures matched the saved 80% stream byte for byte.
+
+At 300 dpi and 200% scale, the Arial `MM_ANISOTROPIC` sample was 12 dots
+wider than XP, as on Windows 10. The explicit 99-pixel `MM_TEXT` control
+matched the XP width and differed by five pixels. Both systems reported
+600 logical dpi and the same font metrics as XP.
+
+## 0.11.0 Scale & Align on Windows 10 — December 29, 2026
+
+The maintainer tested the `scale-align` build from `cca7b17` in a Windows 10
+x64 VM with an HP LaserJet 1005 on USB001. The tests used A4 portrait, one
+copy and 600 dpi quality. The date above is the host documentation date.
+The VM clock recorded December 6 in the monitor trace.
+
+The first 100% test with a thin ruler produced a blank sheet without warning
+lights. A separate `FILE:` capture of the same drawing contained 660 black
+dots. The maintainer replayed that capture as RAW job 21 on USB001 and
+measured a 20 mm thin ruler on paper. The monitor recorded printer END
+and completion acknowledgement, and the queue emptied. The original blank
+sheet did not recur during the replay. Its cause remains open.
+
+The maintainer replayed the validated bold ruler capture as RAW job 5 through
+the Benteveo USB queue. The sheet showed the ruler and the 5 mm black square.
+The monitor recorded firmware readiness, setup echo, printer END and completion
+acknowledgement. The queue emptied without a completion error. The capture
+SHA-256 was `ed56119c64fbe23bcf0da2b371c82f71df8fd9cb85e3dee25d363f312f8d35d1`.
+
+The remaining sheets used the updated `PrintRuler.exe` with the same bold
+marks. Lengths were measured between the centers of the vertical bars.
+
+| Scale | Expected length | Measured length |
+| --- | ---: | ---: |
+| 25% | 5 mm | 5 mm |
+| 50% | 10 mm | 10 mm |
+| 100% | 20 mm | 20 mm |
+| 200% | 40 mm | 40 mm |
+| 400% | 80 mm | 81 mm |
+
+The alignment tests requested 5 mm right and 5 mm up. Both shifted sheets
+retained the ruler length of their unshifted partners.
+
+- **50% passed on recheck.** The first edge measurements implied 4 mm right
+  and 2 mm up. On the reprints, the maintainer aligned the paper edges and
+  measured 5 mm right and 5 mm up directly between the marks.
+- **200% remains unconfirmed on paper.** The initial measurements showed
+  4 mm right and 4 mm up. The Windows 10 file captures at both scales
+  matched the expected translation of 118 dots per axis (4.995 mm).
+
+The 1 mm length difference at 400% and the 200% alignment readings remain
+open for a repeat measurement.
+
+The PDF ruler measured 80 mm at 80% and 100 mm at 100%. The physical
+US Letter check remains pending because matching paper was unavailable.
+
+The Windows 10 `FILE:` queue retained the saved 80% scale (480 logical dpi)
+after a 125% job override (750 logical dpi). On retry, canceling a 200%
+override submitted no job. The captures after the override and after
+Cancel matched the original 80% print stream and decoded page byte for byte.
+
 ## 0.10.1 Certum-signed Uninstall Wizard — December 15, 2026
 
 The maintainer confirmed that the updated Uninstall Wizard worked as expected

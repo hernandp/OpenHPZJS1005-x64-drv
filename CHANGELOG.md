@@ -5,6 +5,25 @@ Versions use `major.minor.release`. Windows driver metadata adds a trailing
 public release dates. Earlier entries summarize changes made while that version
 was current; these were development and tester builds.
 
+## 0.11.0 — 2026-12-27
+
+- Added Scale & Align with a synchronized percentage field and slider (25–400%).
+  Alignment corrections retain their physical size. Existing settings upgrade to 100%.
+- Scale GDI page metrics before rendering and retain the physical output DPI.
+  A4 ruler geometry matches XP at 50% and 200% in the renderer harness.
+  Windows 10 and 11 file captures matched XP pagination at 50%, 100% and 200%.
+  Windows 10 physical tests covered 25% through 400% and confirmed 50% alignment.
+  See [test results](docs/TEST_STATUS.md) for the remaining measurement differences.
+- Fix clipping at the bottom of scaled A4 landscape pages at 600 dpi.
+
+### Known bugs
+
+- On Windows 10 and 11 at 300 dpi and 200% scale, Arial text drawn with GDI
+  `MM_ANISOTROPIC` can print slightly wider than on XP. The `CaptureQuality`
+  sample was 12 dots (1.02 mm) wider despite matching reported font metrics.
+  The same text drawn with `MM_TEXT` at an explicit 99-pixel height matched
+  XP's width on both systems. Review font sizing and spacing in a future release.
+
 ## 0.10.1 — 2026-12-14
 
 - Clarify Benteveo's independent status and the scope of HP support in the project and package documentation, the prerequisite wizard's welcome page, and the About Benteveo tab.
